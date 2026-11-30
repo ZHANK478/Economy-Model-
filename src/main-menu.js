@@ -1,4 +1,4 @@
-import {analyticsField, analyticsToggleLabel, PLAYTEST_BUILD} from './playtest-analytics.js';
+import {analyticsField, handleAnalyticsToggle, PLAYTEST_BUILD} from './playtest-analytics.js';
 import {interfaceSoundField} from './interface-audio.js';
 import {activeLanguage,languageField} from './localization.js';
 import {deskAtlas} from './strategy-map.js';
@@ -25,12 +25,7 @@ export function mountMainMenu({analytics,onCampaignStep,hasSave,onNew,onLoadSave
  function openPanel(heading,html){title.textContent=heading;optionsBody.innerHTML=html;if(!options.open)options.showModal();}
  const newGame=()=>{onCampaignStep?.('begin');return showCountrySelection(root,onNew);};
  root.addEventListener('click',event=>{
-  const toggle=event.target.closest('[data-analytics-toggle]');
-  if(toggle){
-   analytics.toggle();
-   toggle.textContent=analyticsToggleLabel(analytics);
-   return;
-  }
+  if(handleAnalyticsToggle(analytics,event.target.closest('button')))return;
   const action=event.target.closest('[data-menu]')?.dataset.menu;
   if(action==='new'||action==='load')analytics.mark('menu');
   if(action==='new')newGame();

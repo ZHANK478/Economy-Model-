@@ -5,8 +5,9 @@ const service = {
   url: 'https://xrttculzgunlvzrlpffi.supabase.co/functions/v1/mandatewright-analytics',
   key: 'sb_publishable_1KYjjoRDhO7d4TfwVzQCQA_JMhnn6HF'
 };
-export const PLAYTEST_BUILD = '0.4.4.1';
-const preference = 'mandatewright.stats.consent';
+export const PLAYTEST_BUILD = '0.4.4.2';
+const optOutKey = 'mandatewright.stats.off';
+const retentionConsentKey = 'mandatewright.stats.consent';
 const funnelKey = 'mandatewright.stats.campaigns';
 const stages = ['begin','party','launch','cabinet','vote','month1','month3','month12','election','nextCabinet'];
 const cohortKey = 'mandatewright.stats.start-day';
@@ -21,15 +22,22 @@ export function createPlaytestAnalytics({
   visible = globalThis.document?.visibilityState !== 'hidden',
   privacySignal = globalThis.navigator?.globalPrivacyControl === true
 } = {}){
-  let allowed = false;
-  try {
-    if (endpoint) {
+  const canEnable = Boolean(endpoint) && !privacySignal && !testRun;
+  let allowed = false, retainProgress = false;
+  function readPreferences(){
+    try {
       storage ??= globalThis.localStorage;
-      if (!privacySignal && !testRun) allowed = storage?.getItem(preference) === '1';
+      if(!storage)return {allow:false,retain:false};
+      const allow = storage.getItem(optOutKey) !== '1';
+      return {allow,retain:allow && storage.getItem(retentionConsentKey) === '1'};
+    } catch {
+      return {allow:false,retain:false};
     }
-  } catch {
-    // Do not collect if the browser does not let us read its saved setting.
-    allowed = false;
+  }
+  if(canEnable){
+    const settings = readPreferences();
+    allowed = settings.allow;
+    retainProgress = settings.retain;
   }
 
   let clock = now(), lastActivity = clock, playing = false, playMs = 0, bufferedMs = 0;
@@ -37,7 +45,6 @@ export function createPlaytestAnalytics({
   const outgoing = new Map();
   const campaignStash = Object.create(null);
   const seen = new Set();
-  const canEnable = Boolean(endpoint) && !privacySignal && !testRun;
   const enabled = () => canEnable && allowed;
 
   function count(name,value=1){
@@ -52,7 +59,7 @@ export function createPlaytestAnalytics({
   }
 
   function markCohort(){
-    if (!enabled() || !visible || !playing) return;
+    if (!enabled() || !retainProgress || !visible || !playing) return;
     const day = Math.floor(clock / dayMs);
     if (day === cohortCheckedDay) return;
     cohortCheckedDay = day;
@@ -152,7 +159,9 @@ export function createPlaytestAnalytics({
     if(!enabled()||!campaignId||!stages.includes(name))return;
     const currentDay=Math.floor(now()/dayMs);
     let campaigns=campaignStash;
-    try{campaigns=Object.assign(Object.create(null),campaignStash,JSON.parse(storage?.getItem(funnelKey)??'null'));}catch{}
+    if(retainProgress){
+      try{campaigns=Object.assign(Object.create(null),JSON.parse(storage.getItem(funnelKey)??'null'),campaignStash);}catch{}
+    }
     let row=campaigns[campaignId];
     if(!row&&name!=='begin')return;
     row??={day:currentDay,build:PLAYTEST_BUILD,reached:0,sent:0};
@@ -165,12 +174,15 @@ export function createPlaytestAnalytics({
     }
     campaigns[campaignId]=row;
     campaignStash[campaignId]=row;
-    const retained=Object.entries(campaigns).filter(([,item])=>currentDay-item.day<cohortDays);
-    try{storage?.setItem(funnelKey,JSON.stringify(Object.fromEntries(retained.slice(-120))));}catch{}
+    if(retainProgress){
+      const retained=Object.entries(campaigns).filter(([,item])=>currentDay-item.day<cohortDays);
+      try{storage.setItem(funnelKey,JSON.stringify(Object.fromEntries(retained.slice(-120))));}catch{}
+    }
     if(Object.keys(increments).length)enqueue(increments,row.day,row.build);
   }
 
-  function setConsent(value){
+  function setCollection(value){
+    if(allowed===value)return;
     allowed = value;
     pending = Object.create(null);
     for(const entry of outgoing.values())entry.controller?.abort();
@@ -182,28 +194,53 @@ export function createPlaytestAnalytics({
     clock = lastActivity = now();
   }
 
+  function setRetention(value){
+    if(retainProgress===value)return;
+    retainProgress = value;
+    cohortCheckedDay = undefined;
+    if(value) markCohort();
+  }
+
+  function clearRetention(){
+    storage.removeItem(retentionConsentKey);
+    storage.removeItem(cohortKey);
+    storage.removeItem(funnelKey);
+  }
+
   return {
     available: canEnable,
     get enabled(){return enabled();},
+    get retainsProgress(){return enabled() && retainProgress;},
     privacySignal,
     toggle(){
       if (!canEnable) return;
-      setConsent(!allowed);
+      setCollection(!allowed);
+      if(!allowed)setRetention(false);
       try {
-        if (allowed) storage?.setItem(preference,'1');
+        if (allowed) storage.removeItem(optOutKey);
         else {
-          storage?.removeItem(preference);
-          storage?.removeItem(cohortKey);
-          storage?.removeItem(funnelKey);
+          storage.setItem(optOutKey,'1');
+          clearRetention();
         }
       } catch {}
-      if (allowed) {
-        mark('section.'+section);
-        if (playing) markCohort();
+      if(allowed)mark('section.'+section);
+    },
+    toggleRetention(){
+      if(!enabled() || !storage)return;
+      try {
+        if(retainProgress)clearRetention();
+        else storage.setItem(retentionConsentKey,'1');
+      } catch {
+        setRetention(false);
+        return;
       }
+      setRetention(!retainProgress);
     },
     syncPreference(event){
-      if (event.key === preference || event.key === null) setConsent(event.newValue === '1');
+      if(!canEnable || ![null,optOutKey,retentionConsentKey].includes(event.key))return;
+      const settings = readPreferences();
+      setCollection(settings.allow);
+      setRetention(settings.retain);
     },
     interact(){
       update();
@@ -254,22 +291,47 @@ export function createPlaytestAnalytics({
 
 export const playtestAnalytics=createPlaytestAnalytics();
 
-export function analyticsToggleLabel(analytics){
+function analyticsToggleLabel(analytics){
   const en = activeLanguage() === 'en';
   if (analytics.enabled) return en ? 'Turn off play statistics' : 'Отключить статистику игры';
   return en ? 'Turn on play statistics' : 'Включить статистику игры';
+}
+
+function retentionToggleLabel(analytics){
+  const en = activeLanguage() === 'en';
+  if(analytics.retainsProgress) return en ? 'Stop measuring return visits' : 'Отключить подсчёт повторных заходов';
+  return en ? 'Allow measuring return visits' : 'Разрешить подсчёт повторных заходов';
+}
+
+export function handleAnalyticsToggle(analytics, button){
+  if(!button)return false;
+  if(button.hasAttribute('data-analytics-toggle'))analytics.toggle();
+  else if(button.hasAttribute('data-retention-toggle'))analytics.toggleRetention();
+  else return false;
+  const panel = button.closest('details');
+  panel.querySelector('[data-analytics-toggle]').textContent=analyticsToggleLabel(analytics);
+  const retention = panel.querySelector('[data-retention-toggle]');
+  retention.textContent=retentionToggleLabel(analytics);
+  retention.disabled=!analytics.enabled;
+  if(retention.disabled)panel.querySelector('[data-analytics-toggle]').focus();
+  return true;
 }
 
 export function analyticsField(analytics){
   const en = activeLanguage() === 'en';
   const heading = en ? 'Privacy' : 'Конфиденциальность';
   const details = en
-    ? 'Play statistics are optional. If enabled, Mandatewright sends counts of starts, returns, play time, progress, sections visited and errors to improve the game. Browser storage keeps the first play date and campaign milestones. Saves, names and persistent player or device IDs are never sent.'
-    : 'Статистика игры добровольная. Если её включить, Mandatewright будет отправлять счётчики запусков, возвратов, времени игры, прогресса, посещений разделов и ошибок. Это помогает улучшать игру. Дата первой игры и отметки прохождения остаются в браузере. Сохранения, имена и постоянные идентификаторы игрока или устройства не отправляются.';
+    ? 'Mandatewright uses game statistics to improve the game. It sends totals for starts, play time, progress, sections visited and errors. Saves, names and persistent player or device IDs are never sent.'
+    : 'Mandatewright использует статистику, чтобы улучшать игру. Игра отправляет счётчики запусков, времени игры, прогресса, посещений разделов и ошибок. Сохранения, имена и постоянные идентификаторы игрока или устройства не отправляются.';
+  const retentionDetails = en
+    ? 'If you allow return statistics, the game stores your first play date and campaign milestones in this browser to count returns and progress across visits.'
+    : 'Если ты разрешишь подсчёт повторных заходов, игра будет хранить дату первой игры и отметки прохождения в этом браузере, чтобы подсчитывать возвраты и учитывать прогресс между заходами.';
   const unavailable = analytics.privacySignal
     ? (en ? 'Your browser’s Global Privacy Control has disabled play statistics.' : 'Статистика отключена сигналом конфиденциальности браузера.')
     : (en ? 'Play statistics are unavailable in this version.' : 'В этой версии статистика недоступна.');
   return `<details data-locale-fixed><summary>${heading}</summary><p class="small">${details}</p>${
-    analytics.available ? `<button type="button" data-analytics-toggle>${analyticsToggleLabel(analytics)}</button>` : `<p>${unavailable}</p>`
+    analytics.available
+      ? `<button type="button" data-analytics-toggle>${analyticsToggleLabel(analytics)}</button><p class="small">${retentionDetails}</p><button type="button" data-retention-toggle ${analytics.enabled?'':'disabled'}>${retentionToggleLabel(analytics)}</button>`
+      : `<p>${unavailable}</p>`
   }</details>`;
 }

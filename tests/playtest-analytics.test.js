@@ -59,26 +59,47 @@ test('time pauses after five minutes idle and resumptions have a separate counte
   assert.deepEqual(sent[2].counters,{seconds:15});
 });
 
-test('fresh and legacy installations require consent before events or analytics storage',()=>{
-  for(const stored of [new Map(),new Map([['mandatewright.stats.off','1']])]){
-    const {analytics,sent}=fixture({stored});
-    assert.equal(analytics.enabled,false);
+test('fresh installs send default counters without storing analytics history',()=>{
+  const {analytics,sent,stored,advance}=fixture({stored:new Map()});
+  assert.equal(analytics.enabled,true);
+  assert.equal(analytics.retainsProgress,false);
+  analytics.ready(260);
+  analytics.campaign('current-campaign');
+  analytics.stage('begin');
+  analytics.play(true);
+  advance(86_400_000);
+  analytics.interact();
+  analytics.tick();
+  assert.equal(sent[0].build,'0.4.4.2');
+  assert.equal(sent[0].counters['load.samples'],1);
+  assert.equal(sent[1].counters['funnel.begin'],1);
+  assert.equal(sent[2].counters.newGame,1);
+  assert.ok(sent.every(({counters})=>!counters.newBrowser&&!counters.returnD1));
+  assert.equal(stored.size,0);
+
+  analytics.toggleRetention();
+  assert.equal(stored.get(consent),'1');
+  assert.equal(sent.at(-1).counters.newBrowser,1);
+  analytics.toggleRetention();
+  assert.equal(stored.size,0);
+  assert.equal(analytics.enabled,true);
+});
+
+test('legacy opt-outs and Global Privacy Control block the default counters',()=>{
+  const optedOut=fixture({stored:new Map([['mandatewright.stats.off','1']])});
+  const gpc=fixture({stored:new Map(),privacySignal:true});
+  for(const {analytics,sent} of [optedOut,gpc]){
     analytics.ready(260);
     analytics.play(true);
     analytics.tick();
+    assert.equal(analytics.enabled,false);
     assert.equal(sent.length,0);
-    assert.equal(stored.has('mandatewright.stats.start-day'),false);
-    analytics.toggle();
-    assert.equal(analytics.enabled,true);
-    assert.equal(stored.get(consent),'1');
-    assert.ok(sent.some(batch=>batch.counters.newBrowser===1));
-    assert.ok(sent.every(batch=>!batch.counters['load.samples']));
   }
-  const gpc=fixture({privacySignal:true});
   gpc.analytics.toggle();
-  gpc.analytics.play(true);
   assert.equal(gpc.analytics.enabled,false);
-  assert.equal(gpc.sent.length,0);
+  optedOut.analytics.toggle();
+  assert.equal(optedOut.analytics.enabled,true);
+  assert.equal(optedOut.analytics.retainsProgress,false);
 });
 
 test('opting out clears unsent counters and applies to future tabs',() => {

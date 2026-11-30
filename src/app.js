@@ -1,7 +1,7 @@
 import {britishDefenseActive} from './british-defense.js';
 import {createGameplayObservation} from './analytics-gameplay.js';
 import {decisionFailureReason, storageFailureReason} from './analytics-diagnostics.js';
-import {analyticsField, analyticsToggleLabel, playtestAnalytics as analytics} from './playtest-analytics.js';
+import {analyticsField, handleAnalyticsToggle, playtestAnalytics as analytics} from './playtest-analytics.js';
 import {pendingElectoralPact} from './electoral-pacts.js';
 import {ministerialBriefings} from './ministerial-briefings.js';
 import {ministryTitle} from './character-world.js';
@@ -1163,11 +1163,7 @@ function closeCharacterCard(){
 app.addEventListener('click',async event=>{
   if(busy)return;
   const target=event.target.closest('button,a');if(!target)return;
-  if(target.dataset.analyticsToggle!==undefined){
-    analytics.toggle();
-    target.textContent=analyticsToggleLabel(analytics);
-    return;
-  }
+  if(handleAnalyticsToggle(analytics,target))return;
   analytics.interact();
   if(target.dataset.policyTab==='Бюджет'||target.dataset.view==='fiscal')analytics.mark('budget');
   if(target.dataset.category==='political'||target.dataset.view==='government')analytics.mark('parliament');
