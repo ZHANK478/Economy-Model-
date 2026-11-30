@@ -5,8 +5,8 @@ const service = {
   url: 'https://xrttculzgunlvzrlpffi.supabase.co/functions/v1/mandatewright-analytics',
   key: 'sb_publishable_1KYjjoRDhO7d4TfwVzQCQA_JMhnn6HF'
 };
-export const PLAYTEST_BUILD = '0.4.4';
-const preference = 'mandatewright.stats.off';
+export const PLAYTEST_BUILD = '0.4.4.1';
+const preference = 'mandatewright.stats.consent';
 const funnelKey = 'mandatewright.stats.campaigns';
 const stages = ['begin','party','launch','cabinet','vote','month1','month3','month12','election','nextCabinet'];
 const cohortKey = 'mandatewright.stats.start-day';
@@ -21,15 +21,15 @@ export function createPlaytestAnalytics({
   visible = globalThis.document?.visibilityState !== 'hidden',
   privacySignal = globalThis.navigator?.globalPrivacyControl === true
 } = {}){
-  let optedOut = false;
+  let allowed = false;
   try {
     if (endpoint) {
       storage ??= globalThis.localStorage;
-      optedOut = storage?.getItem(preference) === '1';
+      if (!privacySignal && !testRun) allowed = storage?.getItem(preference) === '1';
     }
   } catch {
     // Do not collect if the browser does not let us read its saved setting.
-    optedOut = true;
+    allowed = false;
   }
 
   let clock = now(), lastActivity = clock, playing = false, playMs = 0, bufferedMs = 0;
@@ -37,7 +37,8 @@ export function createPlaytestAnalytics({
   const outgoing = new Map();
   const campaignStash = Object.create(null);
   const seen = new Set();
-  const enabled = () => Boolean(endpoint) && !optedOut && !privacySignal && !testRun;
+  const canEnable = Boolean(endpoint) && !privacySignal && !testRun;
+  const enabled = () => canEnable && allowed;
 
   function count(name,value=1){
     if (!enabled() || !Number.isSafeInteger(value) || value < 1) return;
@@ -90,20 +91,26 @@ export function createPlaytestAnalytics({
   function sendBatch(entry){
     if (entry.sending || now() < entry.retryAt || !enabled()) return;
     entry.sending = true;
+    const controller = new AbortController();
+    entry.controller = controller;
     entry.attempts++;
     const failed = () => {
       entry.sending = false;
       entry.retryAt = now() + 10_000 * 2 ** (entry.attempts-1);
       if (entry.attempts >= 4) outgoing.delete(entry.id);
     };
-    void send(endpoint.url, {
-      method:'POST', headers:{apikey:endpoint.key,'Content-Type':'application/json'},
-      credentials:'omit', referrerPolicy:'no-referrer', keepalive:true, body:entry.body
-    }).then(response => {
-      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429))
-        outgoing.delete(entry.id);
-      else failed();
-    }).catch(failed);
+    try {
+      Promise.resolve(send(endpoint.url, {
+        method:'POST', headers:{apikey:endpoint.key,'Content-Type':'application/json'},
+        credentials:'omit', referrerPolicy:'no-referrer', keepalive:true, signal:controller.signal, body:entry.body
+      })).then(response => {
+        if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429))
+          outgoing.delete(entry.id);
+        else failed();
+      }).catch(failed);
+    } catch {
+      failed();
+    }
   }
 
   function enqueue(counters,day,build=PLAYTEST_BUILD){
@@ -116,7 +123,11 @@ export function createPlaytestAnalytics({
       const id=uuid(), counters=Object.fromEntries(entries.slice(index,index+32));
       const body=JSON.stringify({build,batch:id,counters,...(day===undefined?{}:{day})});
       const entry={id,body,attempts:0,retryAt:0,sending:false};
-      if(outgoing.size>=24)outgoing.delete(outgoing.keys().next().value);
+      if(outgoing.size>=24){
+        const oldest=outgoing.values().next().value;
+        oldest.controller?.abort();
+        outgoing.delete(oldest.id);
+      }
       outgoing.set(id,entry);
       sendBatch(entry);
     }
@@ -159,9 +170,10 @@ export function createPlaytestAnalytics({
     if(Object.keys(increments).length)enqueue(increments,row.day,row.build);
   }
 
-  function setOptOut(value){
-    optedOut = value;
+  function setConsent(value){
+    allowed = value;
     pending = Object.create(null);
+    for(const entry of outgoing.values())entry.controller?.abort();
     outgoing.clear();
     for(const id of Object.keys(campaignStash))delete campaignStash[id];
     bufferedMs = 0;
@@ -171,20 +183,27 @@ export function createPlaytestAnalytics({
   }
 
   return {
-    available: Boolean(endpoint) && !privacySignal && !testRun,
+    available: canEnable,
     get enabled(){return enabled();},
+    privacySignal,
     toggle(){
-      setOptOut(!optedOut);
+      if (!canEnable) return;
+      setConsent(!allowed);
       try {
-        if (optedOut) {
-          storage?.setItem(preference,'1');
+        if (allowed) storage?.setItem(preference,'1');
+        else {
+          storage?.removeItem(preference);
           storage?.removeItem(cohortKey);
           storage?.removeItem(funnelKey);
-        } else storage?.removeItem(preference);
+        }
       } catch {}
+      if (allowed) {
+        mark('section.'+section);
+        if (playing) markCohort();
+      }
     },
     syncPreference(event){
-      if (event.key === preference || event.key === null) setOptOut(event.newValue === '1');
+      if (event.key === preference || event.key === null) setConsent(event.newValue === '1');
     },
     interact(){
       update();
@@ -193,7 +212,7 @@ export function createPlaytestAnalytics({
     },
     mark,count,stage,
     campaign(id){campaignId=id;},
-    section(value){section=analyticsSections.includes(value)?value:'other';},
+    section(value){section=analyticsSections.includes(value)?value:'other';mark('section.'+section);},
     failure(action,reason){count('failure.'+action+'.'+reason);},
     diagnostic(kind,reason,inSection=section){
       if(!enabled())return;
@@ -242,9 +261,15 @@ export function analyticsToggleLabel(analytics){
 }
 
 export function analyticsField(analytics){
-  if (!analytics?.available) return '';
-  const details = activeLanguage() === 'en'
-    ? 'To improve Mandatewright, Supabase receives totals for game starts, returns, active time, milestones, loading and game errors. The first play date and campaign progress stay in your browser to count returns and milestones. The game sends no player or device ID.'
-    : 'Чтобы улучшать Mandatewright, мы считаем запуски, возвраты, активное время, прогресс, время загрузки и игровые ошибки через Supabase. Дата первой игры и отметки о прохождении кампании остаются в браузере. Игра не отправляет код игрока или устройства.';
-  return `<div data-locale-fixed><p class="small">${details}</p><button type="button" data-analytics-toggle>${analyticsToggleLabel(analytics)}</button></div>`;
+  const en = activeLanguage() === 'en';
+  const heading = en ? 'Privacy' : 'Конфиденциальность';
+  const details = en
+    ? 'Play statistics are optional. If enabled, Mandatewright sends counts of starts, returns, play time, progress, sections visited and errors to improve the game. Browser storage keeps the first play date and campaign milestones. Saves, names and persistent player or device IDs are never sent.'
+    : 'Статистика игры добровольная. Если её включить, Mandatewright будет отправлять счётчики запусков, возвратов, времени игры, прогресса, посещений разделов и ошибок. Это помогает улучшать игру. Дата первой игры и отметки прохождения остаются в браузере. Сохранения, имена и постоянные идентификаторы игрока или устройства не отправляются.';
+  const unavailable = analytics.privacySignal
+    ? (en ? 'Your browser’s Global Privacy Control has disabled play statistics.' : 'Статистика отключена сигналом конфиденциальности браузера.')
+    : (en ? 'Play statistics are unavailable in this version.' : 'В этой версии статистика недоступна.');
+  return `<details data-locale-fixed><summary>${heading}</summary><p class="small">${details}</p>${
+    analytics.available ? `<button type="button" data-analytics-toggle>${analyticsToggleLabel(analytics)}</button>` : `<p>${unavailable}</p>`
+  }</details>`;
 }

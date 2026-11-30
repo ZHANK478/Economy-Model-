@@ -4,7 +4,8 @@ import {createPlaytestAnalytics} from '../src/playtest-analytics.js';
 import {installAnalyticsDiagnostics,decisionFailureReason} from '../src/analytics-diagnostics.js';
 import {createGameplayObservation} from '../src/analytics-gameplay.js';
 
-function fixture({stored = new Map(), privacySignal = false, testRun=false, response=()=>({ok:true})} = {}){
+const consent = 'mandatewright.stats.consent';
+function fixture({stored = new Map([[consent,'1']]), privacySignal = false, testRun=false, response=()=>({ok:true})} = {}){
   const sent = [];
   let t = Date.parse('2026-11-25T12:00:00Z');
   const storage = {
@@ -24,7 +25,7 @@ function fixture({stored = new Map(), privacySignal = false, testRun=false, resp
   return {analytics,stored,sent,advance: ms => {t += ms;}};
 }
 
-test('default collection sends only counters and a build, and records milestones once per tab',() => {
+test('permitted collection sends only counters and a build, and records milestones once per tab',() => {
   const {analytics,stored,sent,advance} = fixture();
   assert.equal(analytics.enabled,true);
   analytics.tick();
@@ -42,7 +43,7 @@ test('default collection sends only counters and a build, and records milestones
   advance(60 * 60_000);
   analytics.tick();
   assert.equal(sent.length,2);
-  assert.deepEqual(JSON.parse([...stored.values()][0]),{day:Math.floor(Date.parse('2026-11-25') / 86400000),returns:0});
+  assert.deepEqual(JSON.parse(stored.get('mandatewright.stats.start-day')),{day:Math.floor(Date.parse('2026-11-25') / 86400000),returns:0});
 });
 
 test('time pauses after five minutes idle and resumptions have a separate counter',() => {
@@ -56,6 +57,28 @@ test('time pauses after five minutes idle and resumptions have a separate counte
   advance(15_000);
   analytics.tick();
   assert.deepEqual(sent[2].counters,{seconds:15});
+});
+
+test('fresh and legacy installations require consent before events or analytics storage',()=>{
+  for(const stored of [new Map(),new Map([['mandatewright.stats.off','1']])]){
+    const {analytics,sent}=fixture({stored});
+    assert.equal(analytics.enabled,false);
+    analytics.ready(260);
+    analytics.play(true);
+    analytics.tick();
+    assert.equal(sent.length,0);
+    assert.equal(stored.has('mandatewright.stats.start-day'),false);
+    analytics.toggle();
+    assert.equal(analytics.enabled,true);
+    assert.equal(stored.get(consent),'1');
+    assert.ok(sent.some(batch=>batch.counters.newBrowser===1));
+    assert.ok(sent.every(batch=>!batch.counters['load.samples']));
+  }
+  const gpc=fixture({privacySignal:true});
+  gpc.analytics.toggle();
+  gpc.analytics.play(true);
+  assert.equal(gpc.analytics.enabled,false);
+  assert.equal(gpc.sent.length,0);
 });
 
 test('opting out clears unsent counters and applies to future tabs',() => {
@@ -129,7 +152,7 @@ test('diagnostics send categories and startup time with no private error details
   installAnalyticsDiagnostics(f.analytics,fakeWindow);
   f.analytics.section('budget');
   listeners.error({target:fakeWindow,error:new TypeError('secret-name at https://private.invalid')});
-  assert.deepEqual(f.sent[0].counters,{'error.budget.js.TypeError':1});
+  assert.deepEqual(f.sent[0].counters,{'section.budget':1,'error.budget.js.TypeError':1});
   f.analytics.ready(2301);
   f.analytics.ready(2400);
   assert.deepEqual(f.sent[1].counters,{'load.samples':1,'load.ms':2301,'load.under3':1});

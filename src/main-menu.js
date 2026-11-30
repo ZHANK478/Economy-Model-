@@ -36,7 +36,7 @@ export function mountMainMenu({analytics,onCampaignStep,hasSave,onNew,onLoadSave
   if(action==='new')newGame();
   if(action==='tutorial')onTutorial();
   if(action==='load')onLoadSaves(hasSave?()=>{hide();onContinue();}:undefined);
-  if(action==='development'||action==='about')openPanel('Об игре',prototypeInfo()+analyticsField(analytics));
+  if(action==='development'||action==='about')openPanel('Об игре',prototypeInfo());
   if(action==='settings'){openPanel('Настройки',`${languageField()}${musicField()}${interfaceSoundField()}${analyticsField(analytics)}<label><input type="checkbox" id="menu-motion" ${root.classList.contains('still')?'checked':''}> Уменьшить движение карты</label><button data-menu="fullscreen">Полноэкранный режим</button>`);}
   if(action==='fullscreen'){
    const change=document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();
@@ -50,6 +50,6 @@ export function mountMainMenu({analytics,onCampaignStep,hasSave,onNew,onLoadSave
   if(Object.hasOwn(event.target.dataset,'gameLanguage'))await onLanguageChange(event.target);
  });
  root.querySelector('.menu-options-close').onclick=()=>options.close();
- show();openPanel('Об игре',prototypeInfo()+analyticsField(analytics));
+ show();
  return {show,hide,markReady,newGame};
 }

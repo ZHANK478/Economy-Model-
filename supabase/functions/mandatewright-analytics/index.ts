@@ -14,6 +14,22 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{1
 const funnelStage = /^funnel\.(begin|party|launch|cabinet|vote|month1|month3|month12|election|nextCabinet)$/;
 const issue = /^error\.(startup|menu|onboarding|decisions|budget|economy|country|politics|army|atlas|newspaper|saves|settings|notes|codex|other)\.(js|promise|asset|load|save|autosave|turn|campaign)\.(TypeError|ReferenceError|SyntaxError|RangeError|EvalError|URIError|AggregateError|load|quota|access|format|other)$/;
 const failure = /^failure\.(coalition|vote|decision)\.(majority|rivalMajority|premiership|incompatible|limit|requiredInitiative|authority|alreadyResolved|unavailable|invalid|other|noMajority|quorum|court)$/;
+const sectionVisit = /^section\.(startup|menu|onboarding|decisions|budget|economy|country|politics|army|atlas|newspaper|saves|settings|notes|codex|other)$/;
+const requestsPerMinute = 600;
+let requestMinute = -1;
+let requestsThisMinute = 0;
+
+function withinRequestLimit(now: number){
+  const minute = Math.floor(now / 60_000);
+  if (minute !== requestMinute) {
+    requestMinute = minute;
+    requestsThisMinute = 0;
+  }
+  if (requestsThisMinute >= requestsPerMinute) return false;
+  requestsThisMinute++;
+  return true;
+}
+
 const extra = new Set([
   'load.samples','load.ms','load.under1','load.under3','load.under10','load.over10',
   'balance.campaignMonths','balance.defaults','balance.coalitionBreakups','balance.elections','balance.electionLosses',
@@ -26,6 +42,7 @@ function validCounter(key: string,value: unknown,cohort: boolean,legacy: boolean
   if(key==='seconds')return value<=3600;
   if(milestones.has(key))return value===1;
   if(legacy)return false;
+  if(sectionVisit.test(key))return value===1;
   const reform=/^reform\.(proposed|passed)\.([a-zA-Z0-9]+)$/.exec(key);
   const limit=key==='load.ms'?600000:10000;
   return value<=limit&&(extra.has(key)||issue.test(key)||failure.test(key)||Boolean(reform&&reformKeys.has(reform[2])));
@@ -50,6 +67,8 @@ Deno.serve(async request => {
   const key = request.headers.get('apikey');
   if (!key || (!publishableKeys.includes(key) && key !== legacyAnon)) return respond(401);
   if (!backend || !secret) return respond(503);
+  // Bound accepted work in this instance without storing a player identifier.
+  if (!withinRequestLimit(Date.now())) return new Response(null, {status:429, headers:{...headers,'Retry-After':'60'}});
   if (!request.body) return respond(400);
 
   let payload;
@@ -79,7 +98,8 @@ Deno.serve(async request => {
   const attributed = day!==undefined;
   const today = Math.floor(Date.now()/86_400_000);
   if (Object.keys(payload).some(key=>!['build','counters','batch','day'].includes(key)) ||
-      typeof build!=='string' || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(build) ||
+      typeof build!=='string' || !/^\d{1,3}(\.\d{1,3}){2,3}$/.test(build) ||
+      (legacy && build.split('.').length!==3) ||
       !counters || typeof counters!=='object' || Array.isArray(counters) ||
       (!legacy && (typeof batch!=='string' || !uuid.test(batch))) ||
       (attributed && (!Number.isInteger(day) || day < today-89 || day > today))) return respond(400);

@@ -80,7 +80,7 @@ import {GOVERNMENT_PRESETS,COUNTRY_PRESETS,newGameOptions} from './start-presets
 import {validation} from './validation-results.js';
 import {politicalValidation} from './political-validation-results.js';
 import {extendedValidation} from './extended-validation-results.js';
-import {createSimulation,comparePolicies,simulationEnvelope,importSimulationData,accountBalances,scheduleShock,scheduleOwnership,scheduleNetwork,scheduleRestructuring,replayJournal,copy,sanitizePolicy,realInterestRate,inputMatrix} from './engine.js';
+import {createSimulation,comparePolicies,simulationEnvelope,importSimulationData,accountBalances,scheduleShock,scheduleOwnership,scheduleNetwork,scheduleRestructuring,copy,sanitizePolicy,realInterestRate,inputMatrix} from './engine.js';
 import {VERSION,POLICY_FIELDS,POLICY_CHECKS,POLICY_CHOICES,PARAMETER_FIELDS,MODULES,SECTORS,MODEL_PROFILES} from './config.js';
 import {createBrowserStorage,readDevicePreference,writeDevicePreference} from './storage.js';
 import {autosaveSnapshot,autosaveEnvelope,saveFile,readSaveFile} from './save-files.js';
@@ -88,7 +88,6 @@ import {extendedViews} from './extended-views.js';
 import {politicalViews,handlePoliticalAction} from './political-views.js';
 import {METRIC_INFO,comparableGDP,wageBreakdown,budgetBalance,metricSeries,currentMetric,monthlyMetricChange,GROUP_DIMENSIONS,electorateSeries} from './dashboard-data.js';
 import {PARTY_FAMILIES,partyDisplayName,FORMS,ELECTORAL_SYSTEMS,PRESIDENT_SYSTEMS,REGIMES} from './political-config.js';
-import {createUIObservation} from './ui-observation.js';
 import {presidentialStanding} from './political-reporting.js';
 import {unresolvedInitiatives} from './political-agenda.js';
 import {policyAuthority,executePolitical,enableLocalGovernment,enablePartyPrograms,enableInstantPolitics,enableElectionExperience,enableAccountability,enableStablePreferences,enableFactionControl,enablePoliticalDynamics,enableOppositionCompetition,enablePresidentialDecisions,enableDefense,plannedPolicy,decisionBudget,assertDecisionAvailable} from './political-system.js';
@@ -99,6 +98,7 @@ const saves=campaignSaves(storage);
 let legacySave=null;
 try{legacySave=await storage.get('economy-model-v4')??await storage.get('economy-model-v31')??await storage.get('economy-model-v3')??localStorage.getItem('economy-model-v2')??localStorage.getItem('economy-model-v1');}catch{/* Do not overwrite inaccessible older data. */}
 const app=document.getElementById('app');
+try{globalThis.localStorage?.removeItem('economy-ui-observation-v1');}catch{}
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const showOpeningGuide=mountOpeningGuide(app,esc);
 const n=formatNumber;
@@ -122,9 +122,7 @@ let state=createSimulation(gameOptions(newGameOptions())),draft=copy(state.polic
 let view='policy',policyTab=null,decisionCollection='treasury',chartMetric='gdpPerCapitaReal',compareMetric='gdpPerCapitaReal',compareMonths=24,compareSource='current';
 let comparisonBase=null;
 let worldNewsOpen=false,campaignOpen=false,announcedCampaign=null,campaignFeedback=null,settingsOpen=false,proposalOpen=false,proposalId=null,announcedProposal=null,trendMetric=null,electorateDimension='age',electorateMeasure='party',electorateParty=null;
-let openCategory='decisions',resultBillId=null,resultExecutive=null,observedDecisionKeys=new Set(),trackedView=null,trackedCategory=null,trackedPolicy=null,trackedWindows=new Set(),sectionObserver=null;
-let usageStorage=null;try{usageStorage=globalThis.localStorage;}catch{}
-const usage=createUIObservation({storage:usageStorage});
+let openCategory='decisions',resultBillId=null,resultExecutive=null,observedDecisionKeys=new Set();
 const gameplayObservation=createGameplayObservation(analytics);
 let pendingAnalyticsCampaign;
 function startAnalyticsCampaign(resumed=false,funnelId=campaignId){
@@ -141,19 +139,21 @@ function politicalFailure(action,error){
  analytics.failure(action,decisionFailureReason(error));
 }
 function analyticsSection(){
- if(document.getElementById('main-menu')?.hidden===false)return 'menu';
+ if(document.getElementById('main-menu')?.hidden!==true)return 'menu';
  if(settingsOpen)return 'settings';
  if(worldNewsOpen)return 'newspaper';
- if(atlasDossier||atlasCity||atlasForeign||atlasRegion)return 'atlas';
+ if(atlasDossier||atlasCity||atlasForeign||atlasRegion||!strategyPanelOpen)return 'atlas';
  if(policyTab==='Бюджет'||view==='fiscal')return 'budget';
  if(openCategory==='political')return 'politics';
  if(openCategory==='statistics')return 'economy';
+ if(openCategory==='scenario')return 'politics';
+ if(openCategory==='overview')return 'country';
  return openCategory??'country';
 }
 const constitutionUI={section:null,patch:{}};
 const assetUI={sector:null,network:null,ownershipKind:'privatize',networkKind:'networkSale',points:10,networkPoints:10,compensation:100};
 let territorialRequestId=null,openedWorldDecision=null;
-let electionOpenId=null,trackedCharter=null,pressState={},checkpointPress=null;
+let electionOpenId=null,pressState={},checkpointPress=null;
 function enableBriefingOffices(){
   if(state.scenario?.id==='uk-2000'&&state.characters&&state.politics.executive.inOffice&&!state.politics.ministerialBriefings)
     executePolitical(state,{kind:'enableMinisterialBriefings'});
@@ -205,7 +205,6 @@ function enableBritishScenario(state){
 if(state.politics.enabled){const edits=Object.fromEntries(Object.entries(draft).filter(([key,value])=>value!==state.policy[key]));enableInstantPolitics(state);enableElectionExperience(state);enableAccountability(state);enableStablePreferences(state);enableFactionControl(state);enablePoliticalDynamics(state);enableOppositionCompetition(state);enablePartyPrograms(state);enableLocalGovernment(state);enableTerritorialGovernment(state);enablePresidentialDecisions(state);enableDefense(state);enableBritishScenario(state);enableBriefingOffices();if(state.politics.enabled&&state.politics.executive.inOffice&&(!state.politics.livingWorld||state.stochastic))executePolitical(state,{kind:'setLivingWorld'});if(state.politics.enabled&&state.politics.executive.inOffice&&state.politics.agendaSlots!==1)executePolitical(state,{kind:'setAgendaSlots',slots:1});if(state.politics.enabled&&state.politics.executive.inOffice&&state.politics.decisionLimit!==3)executePolitical(state,{kind:'setDecisionLimit',limit:3});if(state.politics.enabled&&state.politics.executive.inOffice&&!state.politics.dashboardMode)executePolitical(state,{kind:'setDashboardMode'});if(state.politics.enabled&&state.politics.executive.inOffice&&!state.politics.partyContinuity)executePolitical(state,{kind:'setPartyContinuity'});draft={...plannedPolicy(state),...edits};}
 
 snapshotDecisions();
-usage.context({seed:state.seed,startYear:state.startYear,month:state.month});usage.session();usage.visibility(document.visibilityState!=='hidden');usage.event('viewport',null,{width:globalThis.innerWidth??null,height:globalThis.innerHeight??null});
 
 // Navigation always returns to the section chooser; simulation state is untouched.
 let mapNotice=null,mapNoticeTimer;
@@ -269,16 +268,15 @@ function download(filename,content,type='application/json') {
   const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function exportCampaign(compressed=false) {
-  usage.event('export','complete-game');
+
   try {
     const payload=simulationEnvelope(state);
     payload.draftPolicy=copy(draft);
     payload.newspaper=copy(pressState);
     if(campaignLeader)payload.leader=campaignLeader;
     payload.monthlyStatistics=state.history;
-    payload.uiObservation=usage.report();
     payload.checkpoint=checkpoint??null;
-    payload.previousSave=legacySave?JSON.parse(legacySave):null;
+    payload.previousSave=legacySave?JSON.parse(legacySave,(key,value)=>key==='uiObservation'?undefined:value):null;
     const packed=await saveFile(payload,{compressed});
     download(`economy-${date(state.month,true)}${packed.extension}`,packed.blob);
   } catch(error) {
@@ -642,12 +640,12 @@ let selectedPaper=null,selectedIssue=null;
 function closeNewspaper(){worldNewsOpen=false;}
 function closeHistoricalNews(id){
   pressState.seenHistoricalNews=[...new Set([...(pressState.seenHistoricalNews??[]),id])];
-  usage.flush();
+
 }
 function closeWorldDecision(key){
   pressState.seenWorldDecisions=[...new Set([...(pressState.seenWorldDecisions??[]),key])];
   openedWorldDecision=null;
-  usage.flush();
+
 }
 function worldDecisionDialog(event,{result=false}={}){
   const english=activeLanguage()==='en';
@@ -746,7 +744,7 @@ function floatingWindows(views,requests,briefing){
 }
 function bindFloatingWindows(){
   if(document.body.classList.contains('on-main-menu'))return;
-  for(const [id,close] of [['defense-dialog',()=>{const n=pendingDefenseNotice(state);if(n)acknowledgeDefenseNotice(state,n.id);usage.flush();}],['election-headline-dialog',dialog=>acknowledgeElection(state,Number(dialog.dataset.electionId),{includeOpening:true})],['electoral-pact-dialog',null],['election-dialog',()=>{const e=state.politics.elections.find(e=>e.id===electionOpenId);if(e)acknowledgeElection(state,e.id,{includeOpening:true});electionOpenId=null;usage.flush();}],['world-news-dialog',closeNewspaper],['ministerial-briefing-dialog',dialog=>answerMinisterialBriefing(dialog.dataset.briefingId,'close',false)],['world-decision-dialog',dialog=>closeWorldDecision(dialog.dataset.decisionKey)],['historical-news-dialog',dialog=>closeHistoricalNews(dialog.dataset.historicalId)],['territorial-request-dialog',dialog=>closeTerritorialRequest(dialog.dataset.requestId)],['campaign-dialog',()=>{campaignOpen=false;}],['settings-dialog',()=>{settingsOpen=false;}],['proposal-dialog',()=>{proposalOpen=false;}],['trend-dialog',()=>{trendMetric=null;}],['result-dialog',()=>{resultBillId=null;resultExecutive=null;}]]){
+  for(const [id,close] of [['defense-dialog',()=>{const n=pendingDefenseNotice(state);if(n)acknowledgeDefenseNotice(state,n.id);}],['election-headline-dialog',dialog=>acknowledgeElection(state,Number(dialog.dataset.electionId),{includeOpening:true})],['electoral-pact-dialog',null],['election-dialog',()=>{const e=state.politics.elections.find(e=>e.id===electionOpenId);if(e)acknowledgeElection(state,e.id,{includeOpening:true});electionOpenId=null;}],['world-news-dialog',closeNewspaper],['ministerial-briefing-dialog',dialog=>answerMinisterialBriefing(dialog.dataset.briefingId,'close',false)],['world-decision-dialog',dialog=>closeWorldDecision(dialog.dataset.decisionKey)],['historical-news-dialog',dialog=>closeHistoricalNews(dialog.dataset.historicalId)],['territorial-request-dialog',dialog=>closeTerritorialRequest(dialog.dataset.requestId)],['campaign-dialog',()=>{campaignOpen=false;}],['settings-dialog',()=>{settingsOpen=false;}],['proposal-dialog',()=>{proposalOpen=false;}],['trend-dialog',()=>{trendMetric=null;}],['result-dialog',()=>{resultBillId=null;resultExecutive=null;}]]){
     const dialog=document.getElementById(id);if(!dialog)continue;
     if(!dialog.open)dialog.showModal();
     dialog.addEventListener('cancel',event=>{event.preventDefault();if(close){close(dialog);render();}});
@@ -775,7 +773,7 @@ function render({returnToMap=false}={}) {
   const views={army:()=>armyView(state,plannedPolicy(state),{n,esc,canAct:state.politics.executive.inOffice&&playerExecutive(state)&&decisionBudget(state).optionalRemaining>0}),country,overview,economy,fiscal,credit,external,households,ownership:ownershipView,institutions:institutionsView,compare:compareView,validation:validationView,method:methodology,policy:sidebar,electorate:electorateView,...extendedViews({state,n,pct,row,esc,queuedActions}),...politicalViews({state,n,pct,row,esc,date}),infrastructure:infrastructureView,constitution:()=>constitutionBoard(state,constitutionUI,{n,esc,date,canVote:decisionBudget(state).optionalRemaining>0,blockedReason:decisionBudget(state).remaining===0?'Все 3 решения месяца использованы.':'Последнее решение оставлено для предложения партии.'})};
   detectDecisionResult();
   if(['elections','electorate'].includes(view))view='government';
-  if(updatePress(state,pressState))usage.flush();
+  updatePress(state,pressState);
   if(openCategory&&CATEGORIES[openCategory].views.length===1)view=CATEGORIES[openCategory].default;
   const category=Object.keys(CATEGORIES).find(key=>CATEGORIES[key].views.some(([id])=>id===view))??'decisions',group=CATEGORIES[category];
   const initiative=unresolvedInitiatives(state)[0];
@@ -834,7 +832,7 @@ function render({returnToMap=false}={}) {
     card.addEventListener('cancel',event=>{event.preventDefault();closeCharacterCard();});
   }
   compactGameCopy(app);
-  bindUsage();bindFloatingWindows();
+  bindFloatingWindows();
   let stage=guideStage();
   if(stage==='government'){
     if(state.politics.parliamentary?.phase!=='forming')stage='decisions';
@@ -854,7 +852,7 @@ function updateDraft(key,val) {
   const cancel=document.getElementById('cancel-policy');if(cancel)cancel.disabled=pending().length===0;
   const rr=document.getElementById('real-rate');if(rr)rr.textContent=pct(realInterestRate(draftBaseRate()/100,state.expectedInflation)*100);
   const pn=document.getElementById('pending-note');if(pn)pn.textContent=pending().length?(state.politics.enabled?'Изменено':`Изменено решений: ${pending().length}`):'Текущая политика сохранена';
-  comparison=null;usage.flush();return true;
+  comparison=null;return true;
 }
 function commitChoice(key){
   if(!state.politics.enabled)return;
@@ -874,7 +872,7 @@ function commitChoice(key){
     if(guideStage()==='decisions')setGuide('turn');
   }
   catch(e){politicalFailure('decision',e);toast(e.message);}
-  draft=plannedPolicy(state);comparison=null;usage.flush();
+  draft=plannedPolicy(state);comparison=null;
 }
 function votePendingOperation(){
   if(!state.politics.enabled)return;
@@ -925,35 +923,6 @@ function detectDecisionResult(){
  for(const b of state.politics.bills??[]){if(b.decidedMonth===undefined)continue;const key='bill:'+b.id+':'+b.decisionSequence;if(observedDecisionKeys.has(key))continue;observedDecisionKeys.add(key);if(b.cabinetAgreement)continue;if(b.finalVote||b.votes?.length)analytics.mark('vote');if(resultNotice(b)===null){resultBillId=null;resultExecutive=null;proposalOpen=false;continue;}resultBillId=b.id;resultExecutive=null;proposalOpen=false;trendMetric=null;}
  const d=state.politics.lastDecision;if(d?.kind==='executive'){const key='executive:'+JSON.stringify(d);if(!observedDecisionKeys.has(key)){observedDecisionKeys.add(key);resultExecutive=copy(d);resultBillId=null;proposalOpen=false;trendMetric=null;}}
 }
-function bindUsage(){
- usage.context({seed:state.seed,startYear:state.startYear,month:state.month});
- for(const [id,c] of Object.entries(CATEGORIES)){usage.register('category:'+id,c.label,'category');for(const [key,label] of c.views)usage.register('view:'+key,label,'view');}
- for(const [id,info] of Object.entries(METRIC_INFO))usage.register('graph:'+id,info.label,'graph');
- for(const id of ['proposal','result','new','settings','campaign','world-news','election','defense'])usage.register('window:'+id,({proposal:'Предложение партии',result:'Результат решения',new:'Новая игра',settings:'Настройки',campaign:'Предвыборное событие','world-news':'Мировая новость',election:'Итоги выборов',defense:'Военное событие'})[id],'window');
- for(const label of ['Кредит','Налоги','Бюджет','Валюта','Структура','Инфраструктура','Услуги','Труд','Институты'])usage.register('policy:'+label,label,'policy');
- const current=view&&openCategory?'view:'+view:null;
- const changed=trackedView!==current;if(changed){if(trackedView)usage.close(trackedView);for(const x of usage.report().summary.targets)if(x.kind==='detail')usage.close(x.id);trackedView=current;}
- const windows=electionOpenId!==null?new Set(['window:election']):pendingDefenseNotice(state)?new Set(['window:defense']):new Set([...(worldNewsOpen&&!proposalOpen&&!settingsOpen&&resultBillId===null&&!resultExecutive?['window:world-news']:[]),...(campaignOpen&&!worldNewsOpen&&!proposalOpen&&!settingsOpen&&resultBillId===null&&!resultExecutive&&(campaignEvent(state)||campaignFeedback)?['window:campaign']:[]),...(settingsOpen?['window:settings']:[]),...(document.getElementById('new-dialog')?.open?['window:new']:[]),...(proposalOpen?['window:proposal']:[]),...(trendMetric?['graph:'+trendMetric]:[]),...(resultBillId!==null||resultExecutive?['window:result']:[])]);
- for(const id of trackedWindows)if(!windows.has(id))usage.close(id);
- for(const id of windows)if(!trackedWindows.has(id))usage.open(id,id.startsWith('graph:')?(METRIC_INFO[id.slice(6)]?.label??'Реальный ВВП'):id==='window:proposal'?'Предложение партии':id==='window:new'?'Новая игра':id==='window:settings'?'Настройки':id==='window:campaign'?'Предвыборное событие':id==='window:world-news'?'Мировая новость':id==='window:election'?'Итоги выборов':id==='window:defense'?'Военное событие':'Результат решения',id.startsWith('graph:')?'graph':'window',id==='window:result'?'decision':'interface');
- trackedWindows=windows;
- const charterId=view==='constitution'&&openCategory==='political'&&constitutionUI.section?'constitution:'+constitutionUI.section:null;
- if(trackedCharter!==charterId){if(trackedCharter)usage.close(trackedCharter);trackedCharter=charterId;}
- if(charterId){if(windows.size)usage.close(charterId);else usage.open(charterId,CHARTER_SECTIONS[constitutionUI.section].label,'constitution','navigation');}
- const categoryId=openCategory?'category:'+openCategory:null;if(trackedCategory!==categoryId){if(trackedCategory)usage.close(trackedCategory);trackedCategory=categoryId;}
- const policyId=view==='policy'&&policyTab?'policy:'+policyTab:null;if(trackedPolicy!==policyId){if(trackedPolicy)usage.close(trackedPolicy);trackedPolicy=policyId;}
- if(!windows.size){if(categoryId)usage.open(categoryId,CATEGORIES[openCategory].label,'category','return');if(policyId)usage.open(policyId,policyTab,'policy','return');}else{if(categoryId)usage.close(categoryId);if(policyId)usage.close(policyId);}
- if(windows.size){for(const x of usage.report().summary.targets)if(x.kind==='detail')usage.close(x.id);if(trackedView)usage.close(trackedView);}
- else if(trackedView)usage.open(trackedView,Object.values(CATEGORIES).flatMap(x=>x.views).find(([id])=>id===view)?.[1]??view,'view',changed?'navigation':'return');
- sectionObserver?.disconnect();
- if(typeof IntersectionObserver==='function'){
-  sectionObserver=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting&&e.intersectionRect.height>=Math.min(80,e.boundingClientRect.height*.25)&&!trackedWindows.size)usage.event('observed',e.target.dataset.observationId);},{threshold:[0,.01,.025,.05,.1,.25,.5,1]});
-  for(const [i,panel] of [...(app.querySelectorAll?.('#view-content .panel')??[])].entries()){
-   const label=panel.querySelector('h2,h3')?.textContent?.trim()??'Блок '+(i+1),id='block:'+view+':'+i;panel.dataset.observationId=id;usage.register(id,label,'block');sectionObserver.observe(panel);
-  }
- }
- usage.flush();
-}
 async function step(count) {
   if(busy)return;
   if(state.politics.enabled&&unresolvedInitiatives(state).length){proposalId=unresolvedInitiatives(state)[0].id;proposalOpen=true;trendMetric=null;render();return;}
@@ -992,7 +961,7 @@ async function step(count) {
       strategyPanelOpen=false;atlasForeign=atlasCity=atlasRegion=atlasDossier=null;
       proposalOpen=campaignOpen=false;trendMetric=null;
     }
-    usage.flush();
+
     if(state.month>origin.month)scheduleCampaignAutosave();
   }catch(e){analytics.diagnostic('turn','other');toast('Расчёт остановлен: '+e.message);console.error(e);}
   finally{busy=false;render({returnToMap});}
@@ -1026,7 +995,7 @@ function closeTerritorialRequest(id,resolve=false){
   const recorded=pressState[key]??[];
   if(!recorded.includes(id))pressState[key]=[...recorded,id].slice(-512);
   territorialRequestId=null;
-  usage.flush();
+
 }
 
 function territorialFundingBlock(funding){
@@ -1116,7 +1085,7 @@ function answerMinisterialBriefing(id,action,refresh=true){
       title:briefing.title,en:briefing.en,person:person?.name,outcome});
     pressState.ministerialResults=pressState.ministerialResults.slice(-24);
   }
-  usage.flush();
+
   if(refresh)render();
 }
 
@@ -1204,7 +1173,6 @@ app.addEventListener('click',async event=>{
   if(target.dataset.category==='political'||target.dataset.view==='government')analytics.mark('parliament');
   if(target.dataset.atlasWorld||target.dataset.atlasHome||target.dataset.atlasDossier||target.hasAttribute('data-map-toggle'))analytics.mark('map');
   if(target.dataset.strategyNews)analytics.mark('newspaper');
-  usage.event('click',target.dataset.campaignChoice!==undefined?'campaign:'+target.dataset.campaignChoice:target.dataset.graph?'graph:'+target.dataset.graph:target.dataset.view?'view:'+target.dataset.view:target.dataset.category?'category:'+target.dataset.category:target.dataset.action?'action:'+target.dataset.action:target.dataset.politicalAction?'political:'+target.dataset.politicalAction:target.dataset.policyTab?'policy:'+target.dataset.policyTab:target.dataset.chart?'chart:'+target.dataset.chart:'link_or_control');
   if(target.hasAttribute('data-atlas-summary')){
     atlasStatsExpanded=!atlasStatsExpanded;
     render();app.querySelector('[data-atlas-summary]')?.focus();return;
@@ -1214,7 +1182,7 @@ app.addEventListener('click',async event=>{
     render();return;
   }
   if(target.dataset.territorialAppointment){
-    try{executePolitical(state,{kind:'appointTerritorialLeader',officeId:target.dataset.territorialAppointment});usage.flush();render();}catch(e){toast(e.message);}
+    try{executePolitical(state,{kind:'appointTerritorialLeader',officeId:target.dataset.territorialAppointment});render();}catch(e){toast(e.message);}
     return;
   }
   if(target.dataset.requestClose!==undefined||target.dataset.requestAccept!==undefined||target.dataset.requestDismiss!==undefined){
@@ -1363,7 +1331,7 @@ app.addEventListener('click',async event=>{
   if(target.dataset.scenarioPilot){
     try{
       executePolitical(state,{kind:'startScenarioPilot',pilot:target.dataset.scenarioPilot,choice:target.dataset.pilotChoice});
-      usage.flush();render();(app.querySelector('[data-diplomacy-share] input:not(:disabled)')??app.querySelector('.scenario-back'))?.focus();
+      render();(app.querySelector('[data-diplomacy-share] input:not(:disabled)')??app.querySelector('.scenario-back'))?.focus();
     }catch(error){toast(error.message);}
     return;
   }
@@ -1381,7 +1349,7 @@ app.addEventListener('click',async event=>{
   if(target.dataset.scenarioExit!==undefined){
     try{
       executePolitical(state,{kind:'notifyEUWithdrawal'});confirmScenarioExit=false;
-      usage.flush();render();app.querySelector('.scenario-back')?.focus();
+      render();app.querySelector('.scenario-back')?.focus();
     }catch(error){toast(error.message);}
     return;
   }
@@ -1420,7 +1388,7 @@ app.addEventListener('click',async event=>{
   if(target.dataset.strategyNews){
     atlasForeign=atlasCity=atlasRegion=atlasDossier=null;strategyPanelOpen=false;
     selectedPaper=target.dataset.pressHeadline??defaultPressPaper(state,pressState);selectedIssue=target.dataset.headlineIssue??null;
-    if(readPressPaper(pressState,selectedPaper))usage.flush();
+    readPressPaper(pressState,selectedPaper);
     worldNewsOpen=true;settingsOpen=false;proposalOpen=false;campaignOpen=false;trendMetric=null;
     resultBillId=null;resultExecutive=null;render();return;
   }
@@ -1433,15 +1401,15 @@ app.addEventListener('click',async event=>{
     politicalFailure(action,target.dataset.blockedReason);
     toast(target.dataset.blockedReason,3000);return;
   }
-  if(target.dataset.charterSection){resetConstitutionUI(constitutionUI);constitutionUI.section=target.dataset.charterSection;usage.event('select','constitution:'+constitutionUI.section);render();return;}
+  if(target.dataset.charterSection){resetConstitutionUI(constitutionUI);constitutionUI.section=target.dataset.charterSection;render();return;}
   if(target.dataset.charterBack){resetConstitutionUI(constitutionUI);render();return;}
   if(target.dataset.charterKey){try{const raw=target.dataset.charterValue;stageConstitution(state,constitutionUI,target.dataset.charterKey,raw==='true'?true:raw==='false'?false:raw);render();}catch(e){toast(e.message);}return;}
   if(target.dataset.charterStep){stepConstitution(state,constitutionUI,target.dataset.charterStep,Number(target.dataset.direction));render();return;}
-  if(target.dataset.action==='charter-vote'){analytics.count('attempt.vote');try{const amendment=constitutionPatch(state,constitutionUI);const patch=constitutionUI.section==='territories'&&Object.hasOwn(constitutionUI.patch,'localElections')?{localElections:constitutionUI.patch.localElections}:{};if(!Object.keys(amendment).length&&!Object.keys(patch).length)return;comparisonBase??=copy(state);executePolitical(state,{kind:'chooseLaw',patch,constitutionPatch:amendment,title:CHARTER_SECTIONS[constitutionUI.section].label,deferReferendum:true});if(guideStage()==='charter')setGuide('defence');resetConstitutionUI(constitutionUI);draft=plannedPolicy(state);comparison=null;usage.flush();render();}catch(e){politicalFailure('vote',e);toast(e.message);}return;}
-  if(target.dataset.action==='defense-notice-close'||target.dataset.action==='defense-notice-army'){const notice=pendingDefenseNotice(state);if(notice)acknowledgeDefenseNotice(state,notice.id);if(target.dataset.action==='defense-notice-army'){resetSectionNavigation();openCategory='army';view='army';strategyPanelOpen=true;}usage.flush();render();return;}
-  if(target.dataset.defenseAction){try{executePolitical(state,{kind:'defenseResponse',action:target.dataset.defenseAction});draft=plannedPolicy(state);usage.flush();render();}catch(e){toast(e.message);}return;}
-  if(target.dataset.assetSector!==undefined){assetUI.sector=Number(target.dataset.assetSector);usage.event('select','asset:sector:'+assetUI.sector);render();app.querySelector('.asset-record h3')?.focus();return;}
-  if(target.dataset.networkAsset){assetUI.network=target.dataset.networkAsset;usage.event('select','asset:network:'+assetUI.network);render();app.querySelector('.asset-record h3')?.focus();return;}
+  if(target.dataset.action==='charter-vote'){analytics.count('attempt.vote');try{const amendment=constitutionPatch(state,constitutionUI);const patch=constitutionUI.section==='territories'&&Object.hasOwn(constitutionUI.patch,'localElections')?{localElections:constitutionUI.patch.localElections}:{};if(!Object.keys(amendment).length&&!Object.keys(patch).length)return;comparisonBase??=copy(state);executePolitical(state,{kind:'chooseLaw',patch,constitutionPatch:amendment,title:CHARTER_SECTIONS[constitutionUI.section].label,deferReferendum:true});if(guideStage()==='charter')setGuide('defence');resetConstitutionUI(constitutionUI);draft=plannedPolicy(state);comparison=null;render();}catch(e){politicalFailure('vote',e);toast(e.message);}return;}
+  if(target.dataset.action==='defense-notice-close'||target.dataset.action==='defense-notice-army'){const notice=pendingDefenseNotice(state);if(notice)acknowledgeDefenseNotice(state,notice.id);if(target.dataset.action==='defense-notice-army'){resetSectionNavigation();openCategory='army';view='army';strategyPanelOpen=true;}render();return;}
+  if(target.dataset.defenseAction){try{executePolitical(state,{kind:'defenseResponse',action:target.dataset.defenseAction});draft=plannedPolicy(state);render();}catch(e){toast(e.message);}return;}
+  if(target.dataset.assetSector!==undefined){assetUI.sector=Number(target.dataset.assetSector);render();app.querySelector('.asset-record h3')?.focus();return;}
+  if(target.dataset.networkAsset){assetUI.network=target.dataset.networkAsset;render();app.querySelector('.asset-record h3')?.focus();return;}
   if(target.dataset.assetClose){
     const kind=target.dataset.assetClose==='network'?'network':'sector';
     const selection=assetUI[kind];
@@ -1451,24 +1419,24 @@ app.addEventListener('click',async event=>{
   }
   if(target.dataset.assetKind){assetUI[target.dataset.assetDomain==='network'?'networkKind':'ownershipKind']=target.dataset.assetKind;render();return;}
   if(target.dataset.pactAnswer){
-    try{executePolitical(state,{kind:'answerElectoralPact',choice:target.dataset.pactAnswer});usage.flush();render();}
+    try{executePolitical(state,{kind:'answerElectoralPact',choice:target.dataset.pactAnswer});render();}
     catch(error){toast(translateText(error.message));}
     return;
   }
-  if(target.dataset.action==='election-ack'){acknowledgeElection(state,Number(target.dataset.electionId),{includeOpening:true});electionOpenId=null;usage.flush();render();return;}
+  if(target.dataset.action==='election-ack'){acknowledgeElection(state,Number(target.dataset.electionId),{includeOpening:true});electionOpenId=null;render();return;}
   if(target.dataset.action==='election-open'){
     electionOpenId=Number(target.dataset.electionId);acknowledgeElection(state,electionOpenId,{includeOpening:true});render();return;
   }
   if(target.dataset.action==='world-news-close'){closeNewspaper();render();app.querySelector('[data-strategy-news]')?.focus();return;}
   if(target.dataset.pressPaper&&pressTitle(target.dataset.pressPaper)){
     selectedPaper=target.dataset.pressPaper;selectedIssue=null;
-    if(readPressPaper(pressState,selectedPaper))usage.flush();
+    readPressPaper(pressState,selectedPaper);
     render();app.querySelector('.press-tabs [aria-pressed="true"]')?.focus();return;
   }
   if(target.dataset.pressIssue){selectedIssue=target.dataset.pressIssue;render();app.querySelector('#world-news-heading')?.focus();return;}
   if(target.dataset.action==='campaign-open'){campaignOpen=true;campaignFeedback=null;proposalOpen=false;render();return;}
   if(target.dataset.action==='campaign-close'){campaignOpen=false;campaignFeedback=null;render();return;}
-  if(target.dataset.campaignChoice!==undefined){try{campaignFeedback=executePolitical(state,{kind:'campaignResponse',eventId:target.dataset.eventId,choice:Number(target.dataset.campaignChoice)});usage.flush();render();}catch(e){toast(e.message);}return;}
+  if(target.dataset.campaignChoice!==undefined){try{campaignFeedback=executePolitical(state,{kind:'campaignResponse',eventId:target.dataset.eventId,choice:Number(target.dataset.campaignChoice)});render();}catch(e){toast(e.message);}return;}
   if(target.dataset.action==='settings-open'){settingsOpen=true;proposalOpen=false;trendMetric=null;resultBillId=null;resultExecutive=null;render();return;}
   if(target.dataset.guideNext&&target.closest('.opening-guide')){
     const stage=guideStage(),next=target.dataset.guideNext;
@@ -1484,10 +1452,10 @@ app.addEventListener('click',async event=>{
       delete deskCameras[next==='region'?'national':'world'];
     }
     setGuide(next);
-    render();usage.flush();return;
+    render();return;
   }
   if(target.dataset.action==='guide-finish'){
-    setGuide('done');const completion=completeGuide();showOpeningGuide(null);usage.flush();
+    setGuide('done');const completion=completeGuide();showOpeningGuide(null);
     await completion;return;
   }
   if(target.dataset.action==='save-game')return saveMenu.open({mode:'save'});
@@ -1513,13 +1481,13 @@ app.addEventListener('click',async event=>{
    const replace=()=>{stage.innerHTML=consumptionContent(state,consumptionGroup,{n,esc});stage.classList.remove('leaving');stage.classList.add('entering');consumptionTimer=null;};
    if(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)replace();else consumptionTimer=setTimeout(replace,160);return;
   }
-  if(target.dataset.factionVote){try{executePolitical(state,{kind:'setFactionVote',vote:target.dataset.factionVote});usage.flush();render();}catch(e){toast(e.message);}return;}
+  if(target.dataset.factionVote){try{executePolitical(state,{kind:'setFactionVote',vote:target.dataset.factionVote});render();}catch(e){toast(e.message);}return;}
   if(target.dataset.parliament){analytics.count('attempt.coalition');try{
-    executePolitical(state,target.dataset.parliament==='form'?{kind:'formCabinet'}:{kind:'negotiateCoalition',partyId:target.dataset.partyId,mode:target.dataset.parliament});if(target.dataset.parliament==='form'){if(guideStage()==='government')setGuide('decisions');snapshotDecisions();resultBillId=null;proposalOpen=false;resultExecutive=null;strategyPanelOpen=false;showMapNotice(cabinetMapNotice(state));}draft=plannedPolicy(state);usage.flush();render();if(target.dataset.parliament!=='form')toast(target.dataset.parliament==='remove'?'Партия убрана из проекта коалиции.':'Условие принято.',3000);}catch(e){politicalFailure('coalition',e);toast(e.message);}return;}
+    executePolitical(state,target.dataset.parliament==='form'?{kind:'formCabinet'}:{kind:'negotiateCoalition',partyId:target.dataset.partyId,mode:target.dataset.parliament});if(target.dataset.parliament==='form'){if(guideStage()==='government')setGuide('decisions');snapshotDecisions();resultBillId=null;proposalOpen=false;resultExecutive=null;strategyPanelOpen=false;showMapNotice(cabinetMapNotice(state));}draft=plannedPolicy(state);render();if(target.dataset.parliament!=='form')toast(target.dataset.parliament==='remove'?'Партия убрана из проекта коалиции.':'Условие принято.',3000);}catch(e){politicalFailure('coalition',e);toast(e.message);}return;}
   if(target.dataset.politicalAction){const action=politicalAnalyticsAction(target.dataset.politicalAction);analytics.count('attempt.'+action);try{comparisonBase??=copy(state);handlePoliticalAction(state,target.dataset,id=>document.getElementById(id));if(target.dataset.politicalAction==='constitutionalConflict'){resultExecutive=constitutionalConflictResult(state);resultBillId=null;proposalOpen=false;trendMetric=null;}
  if(target.dataset.politicalAction==='dissolve'){resultExecutive={kind:'dissolve',success:true,title:'Выборы назначены',details:['Досрочные парламентские выборы · '+date(state.politics.scheduledParliament,true)]};resultBillId=null;proposalOpen=false;trendMetric=null;}
  if(target.dataset.politicalAction==='referendum'){const b=state.politics.bills.find(b=>b.id===Number(target.dataset.billId)),r=b?.referendum;if(r){resultExecutive={kind:'referendum',success:r.passed,title:r.passed?'Поправка одобрена':'Поправка отклонена',details:[r.passed?'Вступит в силу со следующего месяца.':'Конституция остаётся прежней.'],votes:copy(r)};resultBillId=null;proposalOpen=false;trendMetric=null;}}
- draft=plannedPolicy(state);comparison=null;usage.flush();render();}catch(e){politicalFailure(action,e);toast(e.message);}return;}
+ draft=plannedPolicy(state);comparison=null;render();}catch(e){politicalFailure(action,e);toast(e.message);}return;}
   if(target.dataset.action==='army-budget'){resetSectionNavigation();openCategory='decisions';view='policy';policyTab='Бюджет';render();return;}
   if(target.dataset.category){
     resetSectionNavigation();
@@ -1555,12 +1523,12 @@ app.addEventListener('click',async event=>{
   }
   if(target.dataset.chart){chartMetric=target.dataset.chart;render();return;}
   if(target.dataset.compareChart){compareMetric=target.dataset.compareChart;render();return;}
-  if(target.dataset.cancelAction){state.pendingActions=state.pendingActions.filter(a=>a.id!==Number(target.dataset.cancelAction));comparison=null;usage.flush();render();return;}
+  if(target.dataset.cancelAction){state.pendingActions=state.pendingActions.filter(a=>a.id!==Number(target.dataset.cancelAction));comparison=null;render();return;}
   if(target.dataset.shock){
     const presets={commodity:['commodityPrice',.70],energy:['energyPrice',1.30],demand:['foreignDemand',.85],weather:['weather',.80],supply:['importAvailability',.70]};
-    const [key,multiplier]=presets[target.dataset.shock];scheduleShock(state,{key,multiplier,duration:12});comparison=null;usage.flush();render();toast('Шок запланирован со следующего месяца.');return;
+    const [key,multiplier]=presets[target.dataset.shock];scheduleShock(state,{key,multiplier,duration:12});comparison=null;render();toast('Шок запланирован со следующего месяца.');return;
   }
-  if(target.dataset.removeShock!==undefined){const i=Number(target.dataset.removeShock);if(state.shocks[i]?.start>state.month){state.shocks.splice(i,1);usage.flush();comparison=null;render();}return;}
+  if(target.dataset.removeShock!==undefined){const i=Number(target.dataset.removeShock);if(state.shocks[i]?.start>state.month){state.shocks.splice(i,1);comparison=null;render();}return;}
   switch(target.dataset.action) {
     case 'step':await step(1);break;
     case 'run3':await step(3);break;
@@ -1568,8 +1536,7 @@ app.addEventListener('click',async event=>{
     case 'controls':mobileOpen=!mobileOpen;render();break;
     case 'compare-view':break;
     case 'compare':await calculateCompare();break;
-    case 'cancel-policy':draft=state.politics.enabled?plannedPolicy(state):copy(state.policy);comparison=null;usage.flush();render();break;
-    case 'legacy-export':{const old=JSON.parse(legacySave);download('economy-original-previous-version.json',old.simulation);toast('Прежний эксперимент скачан без изменения его данных.');break;}
+    case 'cancel-policy':draft=state.politics.enabled?plannedPolicy(state):copy(state.policy);comparison=null;render();break;
     case 'export':
     case 'export-compact':
       try{await exportCampaign(target.dataset.action==='export-compact');toast('Файл сохранения подготовлен.');}
@@ -1577,17 +1544,14 @@ app.addEventListener('click',async event=>{
       break;
     case 'import':document.getElementById('import-file').click();break;
     case 'csv':exportCSV();break;
-    case 'usage-export':usage.event('export','ui-observation');download(`interface-${date(state.month,true)}.json`,JSON.stringify(usage.report(),null,2));break;
-    case 'ownership-queue':analytics.count('attempt.decision');try{assertDecisionAvailable(state,{kind:'chooseLaw'});scheduleOwnership(state,{sector:Number(document.getElementById('ownership-sector').value),kind:document.getElementById('ownership-kind').value,points:Number(document.getElementById('ownership-points').value),compensation:Number(document.getElementById('ownership-compensation').value)/100});votePendingOperation();usage.flush();comparison=null;render();toast('Рассмотрено.');}catch(e){politicalFailure('decision',e);toast(e.message);}break;
-    case 'network-queue':analytics.count('attempt.decision');try{assertDecisionAvailable(state,{kind:'chooseLaw'});scheduleNetwork(state,{network:document.getElementById('network-id').value,kind:document.getElementById('network-kind').value,points:Number(document.getElementById('network-points').value)});votePendingOperation();usage.flush();comparison=null;render();toast('Рассмотрено.');}catch(e){politicalFailure('decision',e);toast(e.message);}break;
-    case 'restructure-queue':analytics.count('attempt.decision');try{assertDecisionAvailable(state,{kind:'chooseLaw'});scheduleRestructuring(state,{haircut:Number(document.getElementById('debt-haircut').value)/100,extension:Number(document.getElementById('debt-extension').value)});votePendingOperation();usage.flush();comparison=null;render();toast(state.politics.enabled?'Голосование по обмену долга завершено.':'Обмен запланирован. Потеря приведённой стоимости будет считаться дефолтом.');}catch(e){politicalFailure('decision',e);toast(e.message);}break;
-    case 'journal-export':download(`economy-decisions-${date(state.month,true)}.json`,JSON.stringify({format:'economy-decisions',version:VERSION,provenance:state.provenance,journal:state.journal,currentTurnPoliticalCommands:state.politics.turnCommands??[]},null,2));break;
-    case 'replay':if(!busy){busy=true;render();await new Promise(r=>setTimeout(r,0));try{const replay=replayJournal(state);const errors=Object.entries(state.metrics).map(([k,v])=>Math.abs(v-replay.metrics[k])/Math.max(1,Math.abs(v)));toast(Math.max(...errors)<1e-10?'Журнал точно воспроизвёл текущие показатели.':'Журнал не воспроизвёл результат: проверьте версию и данные.');}catch(e){toast('Воспроизведение остановлено: '+e.message);}busy=false;render();}break;
+    case 'ownership-queue':analytics.count('attempt.decision');try{assertDecisionAvailable(state,{kind:'chooseLaw'});scheduleOwnership(state,{sector:Number(document.getElementById('ownership-sector').value),kind:document.getElementById('ownership-kind').value,points:Number(document.getElementById('ownership-points').value),compensation:Number(document.getElementById('ownership-compensation').value)/100});votePendingOperation();comparison=null;render();toast('Рассмотрено.');}catch(e){politicalFailure('decision',e);toast(e.message);}break;
+    case 'network-queue':analytics.count('attempt.decision');try{assertDecisionAvailable(state,{kind:'chooseLaw'});scheduleNetwork(state,{network:document.getElementById('network-id').value,kind:document.getElementById('network-kind').value,points:Number(document.getElementById('network-points').value)});votePendingOperation();comparison=null;render();toast('Рассмотрено.');}catch(e){politicalFailure('decision',e);toast(e.message);}break;
+    case 'restructure-queue':analytics.count('attempt.decision');try{assertDecisionAvailable(state,{kind:'chooseLaw'});scheduleRestructuring(state,{haircut:Number(document.getElementById('debt-haircut').value)/100,extension:Number(document.getElementById('debt-extension').value)});votePendingOperation();comparison=null;render();toast(state.politics.enabled?'Голосование по обмену долга завершено.':'Обмен запланирован. Потеря приведённой стоимости будет считаться дефолтом.');}catch(e){politicalFailure('decision',e);toast(e.message);}break;
     case 'main-menu':gameplayObservation.reset();analytics.campaign(undefined);analytics.play(false);analytics.section('menu');mainMenu.show();break;
-    case 'new':gameplayObservation.reset();analytics.play(false);analytics.section('menu');if(trackedView)usage.close(trackedView);if(trackedCategory)usage.close(trackedCategory);if(trackedPolicy)usage.close(trackedPolicy);mainMenu.show();mainMenu.newGame();break;
+    case 'new':gameplayObservation.reset();analytics.play(false);analytics.section('menu');mainMenu.show();mainMenu.newGame();break;
     case 'checkpoint':
       checkpoint=copy(state);checkpointPress=copy(pressState);try{await storage.set(CHECKPOINT,JSON.stringify({format:'economy-model',version:VERSION,state:checkpoint,newspaper:checkpointPress}));toast('Точка сравнения сохранена.');}catch(e){toast('Точка сохранена только на время этой сессии. Скачайте файл.');}comparison=null;render();break;
-    case 'restore':if(checkpoint){clearMapNotice();resetSectionNavigation();electionOpenId=null;territorialRequestId=null;openedWorldDecision=null;worldNewsOpen=false;selectedPaper=selectedIssue=null;pressState=copy(checkpointPress??{});campaignOpen=false;campaignFeedback=null;announcedCampaign=null;proposalOpen=false;trendMetric=null;resultBillId=null;resultExecutive=null;announcedProposal=null;state=copy(checkpoint);enableInstantPolitics(state);enableElectionExperience(state);enableAccountability(state);enableStablePreferences(state);enableFactionControl(state);enablePoliticalDynamics(state);enableOppositionCompetition(state);enablePartyPrograms(state);enableLocalGovernment(state);enableTerritorialGovernment(state);enablePresidentialDecisions(state);enableDefense(state);enableBritishScenario(state);enableBriefingOffices();if(state.politics.enabled&&state.politics.executive.inOffice&&(!state.politics.livingWorld||state.stochastic))executePolitical(state,{kind:'setLivingWorld'});if(state.politics.enabled&&state.politics.executive.inOffice&&state.politics.agendaSlots!==1)executePolitical(state,{kind:'setAgendaSlots',slots:1});if(state.politics.enabled&&state.politics.executive.inOffice&&state.politics.decisionLimit!==3)executePolitical(state,{kind:'setDecisionLimit',limit:3});if(state.politics.enabled&&state.politics.executive.inOffice&&!state.politics.dashboardMode)executePolitical(state,{kind:'setDashboardMode'});if(state.politics.enabled&&state.politics.executive.inOffice&&!state.politics.partyContinuity)executePolitical(state,{kind:'setPartyContinuity'});draft=state.politics.enabled?plannedPolicy(state):copy(state.policy);comparisonBase=null;comparison=null;snapshotDecisions();gameplayObservation.reset(state);usage.flush();render();toast('Эксперимент восстановлен из сохранённой точки.');}break;
+    case 'restore':if(checkpoint){clearMapNotice();resetSectionNavigation();electionOpenId=null;territorialRequestId=null;openedWorldDecision=null;worldNewsOpen=false;selectedPaper=selectedIssue=null;pressState=copy(checkpointPress??{});campaignOpen=false;campaignFeedback=null;announcedCampaign=null;proposalOpen=false;trendMetric=null;resultBillId=null;resultExecutive=null;announcedProposal=null;state=copy(checkpoint);enableInstantPolitics(state);enableElectionExperience(state);enableAccountability(state);enableStablePreferences(state);enableFactionControl(state);enablePoliticalDynamics(state);enableOppositionCompetition(state);enablePartyPrograms(state);enableLocalGovernment(state);enableTerritorialGovernment(state);enablePresidentialDecisions(state);enableDefense(state);enableBritishScenario(state);enableBriefingOffices();if(state.politics.enabled&&state.politics.executive.inOffice&&(!state.politics.livingWorld||state.stochastic))executePolitical(state,{kind:'setLivingWorld'});if(state.politics.enabled&&state.politics.executive.inOffice&&state.politics.agendaSlots!==1)executePolitical(state,{kind:'setAgendaSlots',slots:1});if(state.politics.enabled&&state.politics.executive.inOffice&&state.politics.decisionLimit!==3)executePolitical(state,{kind:'setDecisionLimit',limit:3});if(state.politics.enabled&&state.politics.executive.inOffice&&!state.politics.dashboardMode)executePolitical(state,{kind:'setDashboardMode'});if(state.politics.enabled&&state.politics.executive.inOffice&&!state.politics.partyContinuity)executePolitical(state,{kind:'setPartyContinuity'});draft=state.politics.enabled?plannedPolicy(state):copy(state.policy);comparisonBase=null;comparison=null;snapshotDecisions();gameplayObservation.reset(state);render();toast('Эксперимент восстановлен из сохранённой точки.');}break;
   }
 });
 app.addEventListener('focusin',event=>{if(event.target.dataset?.policyNumber)event.target.select?.();});
@@ -1598,7 +1562,7 @@ app.addEventListener('input',event=>{
 
   if(e.dataset.policy)updateDraft(e.dataset.policy,e.value);
   if(e.dataset.policyNumber&&e.value!=='')updateDraft(e.dataset.policyNumber,e.value);
-  if(e.hasAttribute?.('data-note')){state.pendingNote=e.value.slice(0,1000);usage.flush();}
+  if(e.hasAttribute?.('data-note')){state.pendingNote=e.value.slice(0,1000);}
   const param=e.dataset.parameter??e.dataset.parameterNumber;
   if(param&&e.value!=='') {
     const field=PARAMETER_FIELDS.find(f=>f[0]===param);if(!field)return;
@@ -1606,7 +1570,7 @@ app.addEventListener('input',event=>{
     state.parameters[param]=val;
     app.querySelector(`[data-parameter="${param}"]`).value=val;
     const num=app.querySelector(`[data-parameter-number="${param}"]`);if(num!==e)num.value=val;
-    comparison=null;usage.flush();
+    comparison=null;
   }
 });
 app.addEventListener('input',event=>{
@@ -1623,7 +1587,7 @@ function commitDiplomacySlider(slider,form){
   delete slider.dataset.keyboardEdit;
   try{
     executePolitical(state,{kind:'setDiplomacyShare',organization:form.dataset.diplomacyShare,share:gdpSliderShare(slider)/100,budgeted:true});
-    usage.flush();render();
+    render();
     app.querySelector('[data-diplomacy-share] input:not(:disabled)')?.focus();
   }catch(e){toast(e.message);render();}
 }
@@ -1636,7 +1600,7 @@ app.addEventListener('submit',event=>{
   const programme=form.dataset.programme;
   try{
     executePolitical(state,{kind:'territorialProgramme',officeId:form.dataset.territorialProgramme,programme,share,recurring:true});
-    usage.flush();render();
+    render();
     const tab=app.querySelector('[data-region-section="decisions"]');
     const choice=app.querySelector(`[data-territorial-choice="${programme}"]`);
     if(tab)toggleRegionSection(tab);
@@ -1668,19 +1632,17 @@ app.addEventListener('change',event=>{
     if(form&&!e.dataset.keyboardEdit)commitDiplomacySlider(e,form);
     return;
   }
-  for(const key of ['electorateDimension','electorateMeasure','electorateParty'])if(e.dataset[key])usage.event('filter','electorate:'+key,{selection:key==='electorateParty'?String(e.value).slice(0,30):e.value});
-  if(e.dataset.policyNumber||e.dataset.policyCheck||e.dataset.policyChoice)usage.event('change','policy-field:'+(e.dataset.policyNumber??e.dataset.policyCheck??e.dataset.policyChoice));
   if(e.dataset.electorateDimension){electorateDimension=e.value;render();return;}
   if(e.dataset.electorateMeasure){electorateMeasure=e.value;render();return;}
   if(e.dataset.electorateParty){electorateParty=e.value;render();return;}
-  if(e.dataset.policyChoice){draft[e.dataset.policyChoice]=e.value;commitChoice(e.dataset.policyChoice);comparison=null;usage.flush();render();return;}
+  if(e.dataset.policyChoice){draft[e.dataset.policyChoice]=e.value;commitChoice(e.dataset.policyChoice);comparison=null;render();return;}
   if(e.dataset.policy||e.dataset.policyNumber){const key=e.dataset.policy??e.dataset.policyNumber;if(e.value===''){draft[key]=(state.politics.enabled?plannedPolicy(state):state.policy)[key];render();return;}if(updateDraft(key,e.value))commitChoice(key);else draft[key]=(state.politics.enabled?plannedPolicy(state):state.policy)[key];render();return;}
-  if(e.dataset.policyCheck){draft[e.dataset.policyCheck]=e.checked;commitChoice(e.dataset.policyCheck);comparison=null;usage.flush();render();}
+  if(e.dataset.policyCheck){draft[e.dataset.policyCheck]=e.checked;commitChoice(e.dataset.policyCheck);comparison=null;render();}
   if(e.dataset.world&&e.value!=='') {
     const val=Math.max(Number(e.min),Math.min(Number(e.max),Number(e.value)));
-    if(Number.isFinite(val)){state.world[e.dataset.world]=val;e.value=val;comparison=null;usage.flush();}
+    if(Number.isFinite(val)){state.world[e.dataset.world]=val;e.value=val;comparison=null;}
   }
-  if(e.hasAttribute('data-stochastic')){state.stochastic=e.checked;comparison=null;usage.flush();}
+  if(e.hasAttribute('data-stochastic')){state.stochastic=e.checked;comparison=null;}
   if(e.id==='compare-source'){compareSource=e.value;comparison=null;render();}
   if(e.id==='compare-months'){compareMonths=Number(e.value);comparison=null;render();}
 });
@@ -1777,7 +1739,7 @@ async function prepareCampaign(options,leader,practice){
   const hadCheckpoint=Boolean(checkpoint);
   checkpoint=checkpointPress=null;mobileOpen=false;
   if(hadCheckpoint&&!practice)try{await storage.set(CHECKPOINT,'');}catch(e){toast('Не удалось очистить прежнюю точку сравнения на устройстве.');}
-  usage.close('window:new');snapshotDecisions();openCategory=parliamentary(state)?'political':state.politics.enabled?'decisions':'statistics';
+  snapshotDecisions();openCategory=parliamentary(state)?'political':state.politics.enabled?'decisions':'statistics';
   if(!guideComplete&&await readDevicePreference(GUIDE_COMPLETE)==='1')guideComplete=true;
   replayingGuide=britain&&practice;
   if(britain&&(!guideComplete||replayingGuide))setGuide('government');
@@ -1788,11 +1750,10 @@ async function prepareCampaign(options,leader,practice){
   await showLoading(85);
   if(state.politics.parliamentary?.history.at(-1)?.leader===state.politics.executive?.playerParty)analytics.stage('cabinet');
   startAnalyticsCampaign();
-  usage.flush();document.getElementById('new-dialog').close();mainMenu.markReady();render();
+  document.getElementById('new-dialog').close();mainMenu.markReady();render();
 }
-document.querySelector('.dialog-close').addEventListener('click',()=>{usage.close('window:new');usage.flush();document.getElementById('new-dialog').close();bindUsage();});
-document.getElementById('new-dialog').addEventListener('close',()=>{pendingLeader=null;usage.close('window:new');bindUsage();});
-document.getElementById('new-dialog').addEventListener('cancel',()=>{usage.close('window:new');usage.flush();bindUsage();});
+document.querySelector('.dialog-close').addEventListener('click',()=>{document.getElementById('new-dialog').close();});
+document.getElementById('new-dialog').addEventListener('close',()=>{pendingLeader=null;});
 async function loadCampaign(readPayload,fromFile=false){
   try {
     await showLoading(15);
@@ -1855,7 +1816,7 @@ async function restoreCampaign(payload,fromFile){
   view=state.politics.enabled?'policy':'country';
   openCategory=state.politics.enabled?'decisions':'statistics';
   snapshotDecisions();
-  usage.flush();
+
   startAnalyticsCampaign(true,payload.campaignId??campaignId);
   await showLoading(85);
   mainMenu.markReady();
@@ -1868,10 +1829,9 @@ document.getElementById('import-file').addEventListener('change',async event=>{
   catch(e){analytics.diagnostic('load',storageFailureReason(e),'saves');toast('Не удалось открыть сохранение: '+e.message);}
   event.target.value='';
 });
-app.addEventListener('toggle',event=>{const el=event.target;if(el.tagName!=='DETAILS')return;const label=el.querySelector('summary')?.textContent?.trim();if(label){const id='detail:'+String(view)+':'+label.slice(0,100);if(el.open)usage.open(id,label,'detail');else usage.close(id);usage.flush();}},true);
-globalThis.addEventListener?.('pagehide',()=>{usage.closeAll();usage.flush();void autosave.flush();});
+globalThis.addEventListener?.('pagehide',()=>{void autosave.flush();});
 globalThis.addEventListener?.('beforeunload',event=>{if(autosave.hasWork()){event.preventDefault();event.returnValue='';}});
-document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden')void autosave.flush();usage.visibility(document.visibilityState!=='hidden');if(document.visibilityState!=='hidden'){trackedView=null;trackedWindows=new Set();bindUsage();}usage.flush();});
+document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden')void autosave.flush();});
 await showLoading(85);
 render();
 
@@ -1908,7 +1868,7 @@ const mainMenu=mountMainMenu({analytics,onTutorial:()=>{
   pendingLeader=leader;
   startStep=0;
   updateStartDescription();
-  usage.open('window:new','Новая игра','window');
+
   document.getElementById('new-dialog').showModal();
 }});
 

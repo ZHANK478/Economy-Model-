@@ -6,7 +6,7 @@ for(const f of ['index.html','styles.css','main-menu.css','soundtrack.html']) aw
 const excludedAssets=new Set(['uk-royal-arms.svg','city-vignettes.webp']);
 await cp('assets','dist/assets',{recursive:true,filter:path=>!excludedAssets.has(path.split('/').pop())});
 await cp('leader-editor','dist/leader-editor',{recursive:true});
-await cp('src','dist/src',{recursive:true});
+await cp('src','dist/src',{recursive:true,filter:path=>!process.argv.includes('--itch')||!path.endsWith('/ui-observation.js')});
 const digest=createHash('sha256');
 for(const file of (await readdir('src')).filter(f=>f.endsWith('.js')&&f!=='calculation-build.js').sort()){digest.update(file+'\0');digest.update(await readFile(`src/${file}`));digest.update('\0');}
 await writeFile('dist/src/calculation-build.js',`export const CALCULATION_BUILD=${JSON.stringify(digest.digest('hex'))};\n`);
