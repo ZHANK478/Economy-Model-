@@ -37,8 +37,42 @@ const STEPS = {
     ['.atlas-news-button', 'Откройте газеты', 'Здесь новости и решения по событиям.', 'Open newspapers', 'Find news and event decisions here.'],
   ],
   codex: [
-    ['.codex-panel [data-codex-category][aria-pressed="true"]', 'Кодекс', 'Справочник по странам, партиям, организациям и людям. Выберите раздел, чтобы открыть карточки.', 'Codex', 'Look up countries, parties, organisations and people. Choose a section to open its entries.', 'done'],
+    ['.codex-panel [data-codex-category][aria-pressed="true"]', 'Кодекс', 'Справочник по странам, партиям, организациям и людям. Выберите раздел, чтобы открыть карточки.', 'Codex', 'Look up countries, parties, organisations and people. Choose a section to open its entries.', 'connections'],
     ['[data-category="codex"]', 'Откройте Кодекс', 'Здесь можно найти справку по игровому миру.', 'Open the Codex', 'Look up reference information about the game world here.'],
+  ],
+  connections: [
+    ['[data-connections-tab="legislative"][aria-pressed="true"]', 'Палата общин', 'Здесь видно, сколько мест у каждой партии и кто заседает в парламенте.', 'House of Commons', 'See each party’s seat count and who sits in Parliament.', 'overview'],
+    ['[data-connections-tab="legislative"]', 'Законодательная власть', 'Откройте состав парламента. Соседние вкладки показывают кабинет, фракции и судей.', 'Legislative branch', 'Open the Parliament roster. The other tabs show the cabinet, factions and judges.'],
+    ['.main-navigation [data-category="statistics"]', 'Откройте «Связи»', 'Здесь можно узнать, кто занимает ключевые должности.', 'Open Contacts', 'Find the people in key offices.'],
+  ],
+  overview: [
+    ['.overview-panel [data-overview-mode="situations"][aria-pressed="true"]', 'Ситуации', 'Здесь собраны оценки текущего состояния страны. Выберите пункт, чтобы увидеть, почему у него такая оценка.', 'Situations', 'See assessments of current conditions. Select an item to find out what drives its assessment.', 'region'],
+    ['.overview-panel:has([data-overview-category="economy"][aria-pressed="true"]) [data-overview-mode="situations"]', 'Политика и ситуации', '«Политика» показывает действующие правила. Переключитесь на «Ситуации», чтобы посмотреть состояние экономики.', 'Policy and situations', 'Policy shows the rules in force. Switch to Situations to see how the economy is doing.'],
+    ['.overview-panel [data-overview-category="economy"]', 'Разделы обзора', 'Здесь оборона, законы, экономика и другие области. Откройте экономику.', 'Overview categories', 'Browse defence, laws, the economy and other areas. Open the economy.'],
+    ['.main-navigation [data-category="overview"]', 'Откройте «Обзор»', 'Здесь собраны действующие правила и состояние страны.', 'Open Overview', 'See the rules in force and the country’s current conditions.'],
+  ],
+  region: [
+    ['.city-dossier:has([data-codex-location="regions"]) [data-region-section="decisions"]', 'Сведения о регионе', 'Здесь население, ВВП и региональные запросы. В «Решениях» можно посмотреть доступные меры.', 'Region dossier', 'See population, GDP and regional requests. Open Decisions to see the available measures.', 'city'],
+    ['.atlas-geography [data-atlas-region="TLG"]', 'Выберите регион', 'Нажмите на Западный Мидленд, чтобы открыть его карточку.', 'Select a region', 'Select the West Midlands to open its dossier.'],
+  ],
+  city: [
+    ['.city-dossier:has([data-codex-city]) [data-city-status]', 'Сведения о городе', 'Значки показывают особенности города. Ниже можно посмотреть население и ВВП.', 'City dossier', 'The icons explain the city’s features. Population and GDP appear below.', 'country'],
+    ['[data-atlas-city="TLI"]', 'Выберите город', 'Нажмите на отметку Лондона. У города своя карточка.', 'Select a city', 'Select the London marker to open the city’s dossier.'],
+  ],
+  country: [
+    ['.atlas-dossier .dossier-crest + [data-atlas-dismiss]', 'Сведения о стране', 'Здесь столица, форма правления, членство в организациях и демография.', 'Country dossier', 'See the capital, form of government, memberships and demographics.', 'world'],
+    ['.atlas-country-seal[data-atlas-dossier="general"]', 'Флаг страны', 'Нажмите на флаг вверху, чтобы открыть сведения о Великобритании.', 'Your flag', 'Select the flag above to open the United Kingdom’s dossier.'],
+  ],
+  world: [
+    ['[data-atlas-world]', 'Откройте карту мира', 'Глобус переключает Британию и карту мира.', 'Open the world map', 'The globe switches between Britain and the world map.'],
+  ],
+  worldHome: [
+    ['[data-atlas-home]', 'Вернитесь в Британию', 'Флаги на карте открывают сведения о других странах. Британский флаг возвращает на местную карту.', 'Return to Britain', 'Flags open the dossiers of other countries. Select the British flag to return to the local map.'],
+    ['[data-atlas-world]', 'Вернитесь в Британию', 'Если британского флага не видно, вернитесь через глобус.', 'Return to Britain', 'If the British flag is out of view, use the globe to return.'],
+  ],
+  stats: [
+    ['[data-atlas-summary][aria-expanded="true"]', 'Показатели страны', 'Под бюджетом видны реальный ВВП, безработица, инфляция, долг и резервы. По ВВП сверху можно открыть график.', 'National indicators', 'Below the budget you can see real GDP, unemployment, inflation, debt and reserves. Select GDP above to open its chart.', 'done'],
+    ['[data-atlas-summary]', 'Разверните показатели', 'Нажмите стрелку рядом с бюджетом и решениями.', 'Expand the indicators', 'Select the arrow beside the budget and decisions.'],
   ],
 };
 

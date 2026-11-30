@@ -822,7 +822,10 @@ function render({returnToMap=false}={}) {
   for(const el of (app.querySelectorAll?.('[data-territory]')??[])){const select=()=>{mapTerritory=el.dataset.territory;render();};el.addEventListener('click',select);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});}
   app.querySelector?.('[data-map-toggle]')?.addEventListener('click',()=>{mapExpanded=!mapExpanded;render();});
   const viewport=app.querySelector?.('.atlas-viewport');
-  if(viewport?.dataset?.deskAtlas){disposeDeskAtlas=mountDeskAtlas(viewport,deskCameras,{focusCity,focusForeign,focusRegion,activeRegion:atlasRegion,onRegion:openRegionDossier});focusCity=focusForeign=focusRegion=null;}
+  if(viewport?.dataset?.deskAtlas){disposeDeskAtlas=mountDeskAtlas(viewport,deskCameras,{focusCity,focusForeign,focusRegion,activeRegion:atlasRegion,onRegion:openRegionDossier,onReady:()=>{
+    const stage=guideStage();
+    if(['region','city','worldHome'].includes(stage))showOpeningGuide(stage);
+  }});focusCity=focusForeign=focusRegion=null;}
   else if(viewport?.addEventListener){let drag=null;viewport.addEventListener('wheel',e=>{e.preventDefault();atlasZoom=Math.max(.65,Math.min(2.5,atlasZoom+(e.deltaY<0?.1:-.1)));const svg=viewport.querySelector('.strategy-atlas');if(svg)svg.style.transform=`translate(${atlasPanX}px,${atlasPanY}px) scale(${atlasZoom})`;},{passive:false});viewport.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest?.('button,a,[data-atlas-home]'))return;drag={x:e.clientX,y:e.clientY,px:atlasPanX,py:atlasPanY,territory:e.target.closest?.('[data-territory]')?.dataset.territory};viewport.setPointerCapture?.(e.pointerId);});viewport.addEventListener('pointermove',e=>{if(!drag)return;atlasPanX=drag.px+e.clientX-drag.x;atlasPanY=drag.py+e.clientY-drag.y;const svg=viewport.querySelector('.strategy-atlas');if(svg)svg.style.transform=`translate(${atlasPanX}px,${atlasPanY}px) scale(${atlasZoom})`;});viewport.addEventListener('pointerup',e=>{const was=drag;drag=null;if(!was)return;if(Math.hypot(e.clientX-was.x,e.clientY-was.y)>6)e.stopPropagation();else if(was.territory){mapTerritory=was.territory;render();}});}
   if(roster)void fillCharacterPortraits(app,roster.people);
   const card=app.querySelector('#character-card');
@@ -1274,7 +1277,15 @@ app.addEventListener('click',async event=>{
     render();app.querySelector('[data-atlas-dismiss]')?.focus();return;
   }
   if(target.dataset.atlasDossier){atlasCity=atlasRegion=atlasForeign=null;atlasDossier=target.dataset.atlasDossier;strategyPanelOpen=false;render();app.querySelector('[data-atlas-dismiss]')?.focus();return;}
-  if(target.dataset.atlasWorld||target.dataset.atlasHome){atlasCity=atlasRegion=atlasForeign=null;if(target.dataset.atlasHome)delete deskCameras.national;atlasWorld=target.dataset.atlasHome?false:!atlasWorld;atlasZoom=1;atlasPanX=atlasPanY=0;render();return;}
+  if(target.dataset.atlasWorld||target.dataset.atlasHome){
+    atlasCity=atlasRegion=atlasForeign=null;
+    if(target.dataset.atlasHome)delete deskCameras.national;
+    atlasWorld=target.dataset.atlasHome?false:!atlasWorld;
+    atlasZoom=1;atlasPanX=atlasPanY=0;
+    if(guideStage()==='world'&&atlasWorld)setGuide('worldHome');
+    else if(guideStage()==='worldHome'&&!atlasWorld)setGuide('stats');
+    render();return;
+  }
   if(target.dataset.overviewCategory||target.dataset.overviewMode||target.dataset.overviewItem!==undefined){
     if(overviewCategories.includes(target.dataset.overviewCategory)){
       overviewCategory=target.dataset.overviewCategory;
@@ -1460,9 +1471,19 @@ app.addEventListener('click',async event=>{
   if(target.dataset.campaignChoice!==undefined){try{campaignFeedback=executePolitical(state,{kind:'campaignResponse',eventId:target.dataset.eventId,choice:Number(target.dataset.campaignChoice)});usage.flush();render();}catch(e){toast(e.message);}return;}
   if(target.dataset.action==='settings-open'){settingsOpen=true;proposalOpen=false;trendMetric=null;resultBillId=null;resultExecutive=null;render();return;}
   if(target.dataset.guideNext&&target.closest('.opening-guide')){
-    if(guideStage()==='press')closeNewspaper();
-    if(guideStage()==='charter')resetConstitutionUI(constitutionUI);
-    setGuide(target.dataset.guideNext);
+    const stage=guideStage(),next=target.dataset.guideNext;
+    if(stage==='press')closeNewspaper();
+    if(stage==='charter')resetConstitutionUI(constitutionUI);
+    if(['codex','connections','overview'].includes(stage))strategyPanelOpen=false;
+    if(['region','city','country'].includes(stage))atlasRegion=atlasCity=atlasDossier=null;
+    if(next==='overview'){
+      overviewCategory='defense';overviewMode='policy';overviewItem=0;
+    }
+    if(next==='region'||next==='world'){
+      atlasWorld=false;
+      delete deskCameras[next==='region'?'national':'world'];
+    }
+    setGuide(next);
     render();usage.flush();return;
   }
   if(target.dataset.action==='guide-finish'){

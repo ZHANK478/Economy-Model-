@@ -151,7 +151,7 @@ function positionPin(button, position, size) {
 }
 
 /** Keep camera state across the game's HUD renders, scoped to this map mode. */
-export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=null,focusForeign=null,focusRegion=null,activeRegion=null,onRegion=null}={}) {
+export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=null,focusForeign=null,focusRegion=null,activeRegion=null,onRegion=null,onReady=null}={}) {
   const mode = viewport.dataset.deskAtlas;
   const atlas = DESK_ATLASES[mode];
   if (!atlas) return () => {};
@@ -179,6 +179,7 @@ export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=nu
   let regionPress = null, selectedRegion = null;
   const markerNodes = new Map(), labelNodes = new Map();
   let projection, plane, geographyFrame, frameRequest = 0;
+  let ready = false;
 
   function paint() {
     frameRequest = 0;
@@ -238,6 +239,10 @@ export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=nu
     }
     positionPin(event, visible.event, 34);
     for(const pin of requestPins)positionPin(pin,visible.requestPositions.get(pin.dataset.atlasRequest),30);
+    if (!ready) {
+      ready = true;
+      onReady?.();
+    }
   }
 
   function schedule() {
