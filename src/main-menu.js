@@ -23,7 +23,7 @@ export function mountMainMenu({analytics,onCampaignStep,hasSave,onNew,onLoadSave
  const options=root.querySelector('dialog');
  const optionsBody=root.querySelector('.menu-options-body'),title=root.querySelector('#menu-options-title');
  function openPanel(heading,html){title.textContent=heading;optionsBody.innerHTML=html;if(!options.open)options.showModal();}
- const newGame=(practice=false)=>{onCampaignStep?.('begin');return showCountrySelection(root,(...args)=>onNew(...args,practice));};
+ const newGame=()=>{onCampaignStep?.('begin');return showCountrySelection(root,onNew);};
  root.addEventListener('click',event=>{
   const toggle=event.target.closest('[data-analytics-toggle]');
   if(toggle){
@@ -34,7 +34,7 @@ export function mountMainMenu({analytics,onCampaignStep,hasSave,onNew,onLoadSave
   const action=event.target.closest('[data-menu]')?.dataset.menu;
   if(action==='new'||action==='load')analytics.mark('menu');
   if(action==='new')newGame();
-  if(action==='tutorial')onTutorial(()=>newGame(true));
+  if(action==='tutorial')onTutorial();
   if(action==='load')onLoadSaves(hasSave?()=>{hide();onContinue();}:undefined);
   if(action==='development'||action==='about')openPanel('Об игре',prototypeInfo()+analyticsField(analytics));
   if(action==='settings'){openPanel('Настройки',`${languageField()}${musicField()}${interfaceSoundField()}${analyticsField(analytics)}<label><input type="checkbox" id="menu-motion" ${root.classList.contains('still')?'checked':''}> Уменьшить движение карты</label><button data-menu="fullscreen">Полноэкранный режим</button>`);}

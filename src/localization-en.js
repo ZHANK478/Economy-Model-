@@ -4366,7 +4366,6 @@ export default [
   ["пропуски в старой истории не заполняются вымышленными значениями. опросы — модельные предпочтения, а не голоса состоявшихся выборов. поддержка партий взвешивается по ожидаемым участникам, президентский рейтинг — предпочтения между кандидатами.", "The omissions in the old story are not filled with fictitious meanings: polls are model preferences, not votes of the elections, party support is weighted by expected participants, presidential ratings are preferences between candidates."],
   ["пропустить обучение", "Skip tutorial"],
   ["пройти обучение", "Play tutorial"],
-  ["продолжить обучение", "Continue tutorial"],
   ["завершить обучение", "Finish tutorial"],
   ["просроченные международные взносы", "Overdue international contributions"],
   ["просроченные платежи", "Overdue payments"],

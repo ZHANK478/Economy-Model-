@@ -26,6 +26,6 @@ async function chooseGameLanguage() {
 installAnalyticsDiagnostics(playtestAnalytics);
 mountInterfaceSounds();
 await chooseGameLanguage();
-await showLoading(25, 'modules');
+await showLoading(25);
 await import('./app.js');
 await finishLoading();

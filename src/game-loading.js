@@ -1,23 +1,11 @@
 import {activeLanguage} from './localization.js';
 
-const phases = {
-  modules: ['Загрузка модулей игры', 'Loading game modules'],
-  world: ['Подготовка мира', 'Preparing the world'],
-  saves: ['Проверка сохранений', 'Checking saves'],
-  menu: ['Подготовка главного меню', 'Preparing the main menu'],
-  campaign: ['Подготовка кампании', 'Preparing the campaign'],
-  restore: ['Загрузка сохранения', 'Loading the saved game'],
-  map: ['Подготовка карты', 'Preparing the map'],
-  ready: ['Готово', 'Ready'],
-};
-
 const dialog = () => document.getElementById('game-loading');
 
-export function loadingProgress(percent, phase) {
+function loadingProgress(percent) {
   if (!dialog()?.open) return;
   document.getElementById('game-loading-progress').value = percent;
-  document.getElementById('game-loading-percent').textContent = percent + '%';
-  document.getElementById('game-loading-phase').textContent = phases[phase][Number(activeLanguage() === 'en')];
+  document.getElementById('game-loading-phase').textContent = activeLanguage() === 'en' ? 'Loading…' : 'Загрузка…';
 }
 
 export function closeLoading() {
@@ -36,18 +24,18 @@ function paintLoading() {
   });
 }
 
-export async function showLoading(percent, phase) {
+export async function showLoading(percent) {
   const screen = dialog();
   if (screen) {
     screen.oncancel = event => event.preventDefault();
     if (!screen.open) screen.showModal();
-    loadingProgress(percent, phase);
+    loadingProgress(percent);
     await paintLoading();
   }
 }
 
 export async function finishLoading() {
-  loadingProgress(100, 'ready');
+  loadingProgress(100);
   if (dialog()?.open) await paintLoading();
   closeLoading();
 }

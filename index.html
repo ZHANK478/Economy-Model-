@@ -8,17 +8,23 @@
   <title>Mandatewright</title>
   <style>
     body { margin: 0; background: #20271f; }
-    #game-loading { position: fixed; inset: 0; z-index: 2000; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 20px; overflow: auto; background: #20271f; color: #f2e4ba; }
-    #game-loading[open] { display: grid; place-items: center; }
-    #game-loading::backdrop { background: #20271f; }
-    .game-loading-card { box-sizing: border-box; width: min(100%, 500px); padding: clamp(22px, 6vw, 48px); border: 1px solid #a19060; background: #151a15; color: #f2e4ba; box-shadow: 0 12px 45px #0006; font: 16px/1.5 Georgia, serif; }
-    .game-loading-card h1 { margin: 0 0 20px; padding-bottom: 13px; border-bottom: 1px solid #817451; color: inherit; font: normal clamp(28px, 7vw, 44px)/1.1 Georgia, serif; }
-    .game-loading-status { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 8px; }
-    .game-loading-card progress { display: block; appearance: none; width: 100%; height: 9px; overflow: hidden; border: 1px solid #786b49; border-radius: 1px; background: #2b3025; color: #ceb477; }
-    .game-loading-card progress::-webkit-progress-bar { background: #2b3025; }
-    .game-loading-card progress::-webkit-progress-value { background: #ceb477; }
-    .game-loading-card progress::-moz-progress-bar { background: #ceb477; }
-    .game-loading-card a { display: inline-block; margin-top: 10px; color: inherit; }
+    #game-loading {
+      position: fixed; inset: 0; z-index: 2000; box-sizing: border-box;
+      width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
+      border: 0; padding: 16px 18px max(24px, env(safe-area-inset-bottom)); overflow: auto;
+      background: linear-gradient(0deg, #202b22 0%, #202b2270 18%, #202b2200 45%),
+        #a1af98 url('./assets/world-atlas.svg') center / contain no-repeat;
+      color: #f2e4ba;
+    }
+    #game-loading[open] { display: grid; align-items: end; justify-items: center; }
+    #game-loading::backdrop { background: #a1af98; }
+    .game-loading-meter { width: min(82vw, 360px); text-align: center; font: 13px/1.35 Georgia, serif; }
+    .game-loading-meter progress { display: block; appearance: none; width: 100%; height: 10px; overflow: hidden; border: 1px solid #9f915d; border-radius: 999px; background: #2b3025; color: #ddc384; }
+    .game-loading-meter progress::-webkit-progress-bar { background: #2b3025; border-radius: inherit; }
+    .game-loading-meter progress::-webkit-progress-value { background: #ddc384; border-radius: 999px; }
+    .game-loading-meter progress::-moz-progress-bar { background: #ddc384; border-radius: 999px; }
+    .game-loading-meter p { margin: 6px 0 0; }
+    .game-loading-meter a { display: inline-block; margin-top: 8px; color: inherit; }
     #game-loading [hidden] { display: none; }
   </style>
   <link href="./assets/fonts/interface-fonts.css" rel="stylesheet">
@@ -26,11 +32,10 @@
   <link rel="stylesheet" href="./main-menu.css">
 </head>
 <body>
-  <dialog id="game-loading" open aria-labelledby="game-loading-title" data-locale-fixed>
-    <div class="game-loading-card">
-      <h1 id="game-loading-title" lang="en">Mandatewright</h1>
-      <p class="game-loading-status"><span id="game-loading-phase" role="status">Загрузка игры / Loading game</span><span id="game-loading-percent" aria-hidden="true">5%</span></p>
+  <dialog id="game-loading" open aria-labelledby="game-loading-phase" data-locale-fixed>
+    <div class="game-loading-meter">
       <progress id="game-loading-progress" max="100" value="5" aria-labelledby="game-loading-phase"></progress>
+      <p id="game-loading-phase" role="status">Загрузка…</p>
       <a href="" id="game-loading-retry" hidden>Перезагрузить / Reload</a>
       <noscript>Включите JavaScript, чтобы открыть игру. Enable JavaScript to play.</noscript>
     </div>
@@ -69,7 +74,6 @@
       if (!loading.open) loading.showModal();
       document.querySelector('#game-loading-phase').textContent = 'Не удалось загрузить игру / Could not load the game';
       document.querySelector('#game-loading-progress').hidden = true;
-      document.querySelector('#game-loading-percent').hidden = true;
       const retry = document.querySelector('#game-loading-retry');
       retry.hidden = false;
       retry.focus();

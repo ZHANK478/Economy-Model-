@@ -12,7 +12,6 @@ import {campaignMusicMood, music, musicField} from './soundtrack.js';
 import {autosavePeriod,campaignSaves} from './campaign-saves.js';
 import {mountSaveMenu} from './save-menu.js';
 import {mountOpeningGuide} from './opening-guide.js';
-import {mountTutorial} from './tutorial-lessons.js';
 import {closeLoading,finishLoading,showLoading} from './game-loading.js';
 import {activeLanguage,interfaceLocale,languageField,setGameLanguage,translateText} from './localization.js';
 import {cabinetMapNotice,electionMapNotice,renderMapNotice} from './map-notice.js';
@@ -102,7 +101,6 @@ try{legacySave=await storage.get('economy-model-v4')??await storage.get('economy
 const app=document.getElementById('app');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const showOpeningGuide=mountOpeningGuide(app,esc);
-const showTutorial=mountTutorial();
 const n=formatNumber;
 const signed=(x,d=1)=>(x>0?'+':'')+n(x,d);
 const money=x=>n(x/1000,2);
@@ -114,7 +112,7 @@ const iconCheck='<span class="tick">✓</span>';
 let consumptionOpen=false,consumptionGroup=2,consumptionTimer=null;
 let hasExistingSave=false, campaignLeader=null, campaignId=crypto.randomUUID();
 const GUIDE_COMPLETE='whips-opening-guide-complete';
-await showLoading(45,'world');
+await showLoading(45);
 let guideComplete=await readDevicePreference(GUIDE_COMPLETE)==='1';
 let replayingGuide=false;
 function gameOptions(options){
@@ -172,7 +170,7 @@ function setGuide(stage){
 }
 let mobileOpen=false,busy=false,toastTimer,saveStatus='Партия ещё не сохранена';
 try {
-  await showLoading(65,'saves');
+  await showLoading(65);
   const saved=await storage.getSnapshot(STORE);
   if(saved){const wrapper=saved;state=importSimulationData({...autosaveEnvelope(wrapper),leader:wrapper.leader});hasExistingSave=true;campaignId=wrapper.campaignId??'legacy-active';campaignLeader=savedCampaignLeader(wrapper.leader);storage.adoptJournal(STORE,state.journal);saveStatus='Сохранено на этом устройстве';draft=sanitizePolicy(wrapper.draft);if(wrapper.newspaper?.version===1)pressState=wrapper.newspaper;if(pressState.openingGuide==='done'&&!guideComplete)await completeGuide();}
   const snap=await storage.get(CHECKPOINT);if(snap){const data=JSON.parse(snap);checkpoint=importSimulationData(data);checkpointPress=data.newspaper??null;}
@@ -1428,7 +1426,7 @@ app.addEventListener('click',async event=>{
   if(target.dataset.charterBack){resetConstitutionUI(constitutionUI);render();return;}
   if(target.dataset.charterKey){try{const raw=target.dataset.charterValue;stageConstitution(state,constitutionUI,target.dataset.charterKey,raw==='true'?true:raw==='false'?false:raw);render();}catch(e){toast(e.message);}return;}
   if(target.dataset.charterStep){stepConstitution(state,constitutionUI,target.dataset.charterStep,Number(target.dataset.direction));render();return;}
-  if(target.dataset.action==='charter-vote'){analytics.count('attempt.vote');try{const amendment=constitutionPatch(state,constitutionUI);const patch=constitutionUI.section==='territories'&&Object.hasOwn(constitutionUI.patch,'localElections')?{localElections:constitutionUI.patch.localElections}:{};if(!Object.keys(amendment).length&&!Object.keys(patch).length)return;comparisonBase??=copy(state);executePolitical(state,{kind:'chooseLaw',patch,constitutionPatch:amendment,title:CHARTER_SECTIONS[constitutionUI.section].label,deferReferendum:true});resetConstitutionUI(constitutionUI);draft=plannedPolicy(state);comparison=null;usage.flush();render();}catch(e){politicalFailure('vote',e);toast(e.message);}return;}
+  if(target.dataset.action==='charter-vote'){analytics.count('attempt.vote');try{const amendment=constitutionPatch(state,constitutionUI);const patch=constitutionUI.section==='territories'&&Object.hasOwn(constitutionUI.patch,'localElections')?{localElections:constitutionUI.patch.localElections}:{};if(!Object.keys(amendment).length&&!Object.keys(patch).length)return;comparisonBase??=copy(state);executePolitical(state,{kind:'chooseLaw',patch,constitutionPatch:amendment,title:CHARTER_SECTIONS[constitutionUI.section].label,deferReferendum:true});if(guideStage()==='charter')setGuide('defence');resetConstitutionUI(constitutionUI);draft=plannedPolicy(state);comparison=null;usage.flush();render();}catch(e){politicalFailure('vote',e);toast(e.message);}return;}
   if(target.dataset.action==='defense-notice-close'||target.dataset.action==='defense-notice-army'){const notice=pendingDefenseNotice(state);if(notice)acknowledgeDefenseNotice(state,notice.id);if(target.dataset.action==='defense-notice-army'){resetSectionNavigation();openCategory='army';view='army';strategyPanelOpen=true;}usage.flush();render();return;}
   if(target.dataset.defenseAction){try{executePolitical(state,{kind:'defenseResponse',action:target.dataset.defenseAction});draft=plannedPolicy(state);usage.flush();render();}catch(e){toast(e.message);}return;}
   if(target.dataset.assetSector!==undefined){assetUI.sector=Number(target.dataset.assetSector);usage.event('select','asset:sector:'+assetUI.sector);render();app.querySelector('.asset-record h3')?.focus();return;}
@@ -1461,10 +1459,14 @@ app.addEventListener('click',async event=>{
   if(target.dataset.action==='campaign-close'){campaignOpen=false;campaignFeedback=null;render();return;}
   if(target.dataset.campaignChoice!==undefined){try{campaignFeedback=executePolitical(state,{kind:'campaignResponse',eventId:target.dataset.eventId,choice:Number(target.dataset.campaignChoice)});usage.flush();render();}catch(e){toast(e.message);}return;}
   if(target.dataset.action==='settings-open'){settingsOpen=true;proposalOpen=false;trendMetric=null;resultBillId=null;resultExecutive=null;render();return;}
-  if(['guide-finish','guide-lessons'].includes(target.dataset.action)){
-    const readLessons=target.dataset.action==='guide-lessons';
+  if(target.dataset.guideNext&&target.closest('.opening-guide')){
+    if(guideStage()==='press')closeNewspaper();
+    if(guideStage()==='charter')resetConstitutionUI(constitutionUI);
+    setGuide(target.dataset.guideNext);
+    render();usage.flush();return;
+  }
+  if(target.dataset.action==='guide-finish'){
     setGuide('done');const completion=completeGuide();showOpeningGuide(null);usage.flush();
-    if(readLessons)showTutorial(undefined,2);
     await completion;return;
   }
   if(target.dataset.action==='save-game')return saveMenu.open({mode:'save'});
@@ -1719,7 +1721,7 @@ async function launchCampaign(options,leader,practice=false){
   if(launchingCampaign)return;
   launchingCampaign=true;
   try {
-    await showLoading(15,'campaign');
+    await showLoading(15);
     await prepareCampaign(options,leader,practice);
     await finishLoading();
   } catch(error) {
@@ -1738,7 +1740,7 @@ async function prepareCampaign(options,leader,practice){
   }
   const candidate=createSimulation(gameOptions(options));
   enableTerritorialGovernment(candidate);enableBritishScenario(candidate);
-  await showLoading(55,'saves');
+  await showLoading(55);
   await autosave.flush();
   state=candidate;
   campaignId=pendingAnalyticsCampaign??crypto.randomUUID();
@@ -1753,12 +1755,16 @@ async function prepareCampaign(options,leader,practice){
   draft=state.politics.enabled?plannedPolicy(state):copy(state.policy);comparison=null;comparisonBase=null;view=parliamentary(state)?'government':state.politics.enabled?'policy':'country';
   const hadCheckpoint=Boolean(checkpoint);
   checkpoint=checkpointPress=null;mobileOpen=false;
-  if(hadCheckpoint)try{await storage.set(CHECKPOINT,'');}catch(e){toast('Не удалось очистить прежнюю точку сравнения на устройстве.');}
+  if(hadCheckpoint&&!practice)try{await storage.set(CHECKPOINT,'');}catch(e){toast('Не удалось очистить прежнюю точку сравнения на устройстве.');}
   usage.close('window:new');snapshotDecisions();openCategory=parliamentary(state)?'political':state.politics.enabled?'decisions':'statistics';
   if(!guideComplete&&await readDevicePreference(GUIDE_COMPLETE)==='1')guideComplete=true;
   replayingGuide=britain&&practice;
   if(britain&&(!guideComplete||replayingGuide))setGuide('government');
-  await showLoading(85,'map');
+  if(replayingGuide){
+    const opening=state.politics.elections.find(election=>election.initial);
+    if(opening)acknowledgeElection(state,opening.id,{includeOpening:true});
+  }
+  await showLoading(85);
   if(state.politics.parliamentary?.history.at(-1)?.leader===state.politics.executive?.playerParty)analytics.stage('cabinet');
   startAnalyticsCampaign();
   usage.flush();document.getElementById('new-dialog').close();mainMenu.markReady();render();
@@ -1768,7 +1774,7 @@ document.getElementById('new-dialog').addEventListener('close',()=>{pendingLeade
 document.getElementById('new-dialog').addEventListener('cancel',()=>{usage.close('window:new');usage.flush();bindUsage();});
 async function loadCampaign(readPayload,fromFile=false){
   try {
-    await showLoading(15,'restore');
+    await showLoading(15);
     await restoreCampaign(await readPayload(),fromFile);
     await finishLoading();
   } finally {
@@ -1778,7 +1784,7 @@ async function loadCampaign(readPayload,fromFile=false){
 async function restoreCampaign(payload,fromFile){
   const loaded=importSimulationData(payload);
   const loadedDraft=sanitizePolicy(payload.draftPolicy??loaded.policy);
-  await showLoading(55,'saves');
+  await showLoading(55);
   await autosave.flush();
   clearMapNotice();
   state=loaded;
@@ -1830,7 +1836,7 @@ async function restoreCampaign(payload,fromFile){
   snapshotDecisions();
   usage.flush();
   startAnalyticsCampaign(true,payload.campaignId??campaignId);
-  await showLoading(85,'map');
+  await showLoading(85);
   mainMenu.markReady();
   render();
   toast('Игра загружена.');
@@ -1845,7 +1851,7 @@ app.addEventListener('toggle',event=>{const el=event.target;if(el.tagName!=='DET
 globalThis.addEventListener?.('pagehide',()=>{usage.closeAll();usage.flush();void autosave.flush();});
 globalThis.addEventListener?.('beforeunload',event=>{if(autosave.hasWork()){event.preventDefault();event.returnValue='';}});
 document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden')void autosave.flush();usage.visibility(document.visibilityState!=='hidden');if(document.visibilityState!=='hidden'){trackedView=null;trackedWindows=new Set();bindUsage();}usage.flush();});
-await showLoading(85,'menu');
+await showLoading(85);
 render();
 
 document.addEventListener?.('keydown',event=>{if(event.key==='Escape'&&(strategyPanelOpen||atlasDossier||atlasCity||atlasForeign||atlasRegion)&&!document.querySelector?.('dialog[open]')){if(atlasCity||atlasForeign||atlasRegion){closeAtlasDossier();return;}const opener=strategyPanelOpen&&openCategory==='decisions'?'.atlas-decisions-toggle':'[data-atlas-dossier]';atlasDossier=null;strategyPanelOpen=false;render();app.querySelector(opener)?.focus();}});
@@ -1866,14 +1872,17 @@ const saveMenu=mountSaveMenu({
   onExport:exportCampaign,
   onImport:()=>document.getElementById('import-file').click()
 });
-const mainMenu=mountMainMenu({analytics,onTutorial:showTutorial,onCampaignStep(stage){
+const mainMenu=mountMainMenu({analytics,onTutorial:()=>{
+  const [nameSeed]=crypto.getRandomValues(new Uint32Array(1));
+  return launchCampaign(scenarioOptions('uk-2000',{party:'socialDemocrat',nameSeed}),undefined,true);
+},onCampaignStep(stage){
   if(stage==='begin')pendingAnalyticsCampaign=crypto.randomUUID();
   analytics.campaign(pendingAnalyticsCampaign);
   analytics.stage(stage);
-},hasSave:hasExistingSave,onContinue:()=>{startAnalyticsCampaign(true);render();},onLoadSaves:resume=>saveMenu.open({mode:'load',resume}),onLanguageChange:changeInterfaceLanguage,onNew:(country,leader,party,practice)=>{
+},hasSave:hasExistingSave,onContinue:()=>{startAnalyticsCampaign(true);render();},onLoadSaves:resume=>saveMenu.open({mode:'load',resume}),onLanguageChange:changeInterfaceLanguage,onNew:(country,leader,party)=>{
   if(country==='uk-2000'){
     const [nameSeed]=crypto.getRandomValues(new Uint32Array(1));
-    return launchCampaign(scenarioOptions(country,{party,nameSeed}),leader,practice);
+    return launchCampaign(scenarioOptions(country,{party,nameSeed}),leader);
   }
   pendingLeader=leader;
   startStep=0;
