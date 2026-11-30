@@ -4,18 +4,18 @@ const STEPS = {
     ['.strategy-situation [data-view="government"]', 'Сформируйте правительство', 'Откройте переговоры о коалиции.'],
   ],
   coalition: [
-    ['.coalition-negotiations [data-parliament="form"]:not(:disabled)', 'У вас есть большинство', 'Сформируйте кабинет, чтобы управлять страной.'],
-    ['.opening-partner [data-parliament="accept"]:not(:disabled)', 'Договоритесь с партнёром', 'Места обеих партий складываются. Для кабинета нужно большинство.'],
-    ['.parliament-parties [data-parliament="accept"]:not(:disabled)', 'Договоритесь с партнёром', 'Места обеих партий складываются. Для кабинета нужно большинство.'],
+    ['.coalition-negotiations [data-parliament="form"]:not(:disabled):not([aria-disabled="true"])', 'У вас есть большинство', 'Сформируйте кабинет, чтобы управлять страной.'],
+    ['.opening-partner [data-parliament="accept"]:not(:disabled):not([aria-disabled="true"])', 'Договоритесь с партнёром', 'Места обеих партий складываются. Для кабинета нужно большинство.'],
+    ['.parliament-parties [data-parliament="accept"]:not(:disabled):not([aria-disabled="true"])', 'Договоритесь с партнёром', 'Места обеих партий складываются. Для кабинета нужно большинство.'],
   ],
   decisions: [
-    ['[data-policy-number="incomeTax"]:not(:disabled)', 'Измените подоходный налог', 'Введите новую ставку и нажмите Enter или передвиньте ползунок. Вы увидите результат голосования.'],
+    ['[data-policy-number="incomeTax"]:not(:disabled):not([aria-disabled="true"])', 'Измените подоходный налог', 'Введите новую ставку и нажмите Enter или передвиньте ползунок. Вы увидите результат голосования.'],
     ['[data-policy-tab="Налоги"]', 'Откройте налоги и пошлины', 'Здесь можно менять налоговые ставки.'],
     ['.strategy-game [data-decision-collection="treasury"]:not([aria-pressed="true"])', 'Откройте казну', 'В ней находятся налоги и бюджет.'],
     ['.atlas-decisions-toggle', 'Откройте решения', 'Отсюда меняют налоги, расходы и другие меры.'],
   ],
   turn: [
-    ['[data-action="step"]:not(:disabled)', 'Завершите месяц', 'Игра рассчитает новые показатели.'],
+    ['[data-action="step"]:not(:disabled):not([aria-disabled="true"])', 'Завершите месяц', 'Игра рассчитает новые показатели.'],
   ],
   budget: [
     ['[data-monthly-budget]', 'Вот баланс за месяц', 'Здесь виден итог доходов и расходов.'],
@@ -53,7 +53,10 @@ export function mountOpeningGuide(app, esc) {
       bubble = document.createElement('aside');
       bubble.className = 'opening-guide';
       bubble.setAttribute('aria-label', 'Первый ход');
-      bubble.innerHTML = `<strong>${esc(title)}</strong><p>${esc(detail)}</p><button type="button" data-action="guide-finish">${step === 'budget' ? 'Завершить обучение' : 'Пропустить обучение'}</button>`;
+      const continueButton = step === 'budget'
+        ? '<button type="button" data-action="guide-lessons">Продолжить обучение</button>'
+        : '';
+      bubble.innerHTML = `<strong>${esc(title)}</strong><p>${esc(detail)}</p><div class="guide-actions">${continueButton}<button type="button" data-action="guide-finish">${step === 'budget' ? 'Завершить обучение' : 'Пропустить обучение'}</button></div>`;
       target.classList.add('opening-guide-target');
       app.append(bubble);
       target.scrollIntoView({block:'nearest', inline:'nearest'});

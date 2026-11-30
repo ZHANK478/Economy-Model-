@@ -146,3 +146,13 @@
   outline: 2px solid #dec78e;
   outline-offset: 2px;
 }
+
+#game-loading {
+  background: linear-gradient(90deg, #171d1499, #171d14db),
+    #20271f url('./assets/menu-backdrop.svg') left center / cover no-repeat;
+}
+.menu-content nav button[data-menu="tutorial"] { font-size: clamp(15px, 1.65vw, 25px); }
+@media (max-height: 420px) {
+  .menu-content nav { flex: 0 1 auto; min-height: 0; overflow: auto; padding-bottom: 14px; }
+  .menu-content nav button { flex-shrink: 0; }
+}

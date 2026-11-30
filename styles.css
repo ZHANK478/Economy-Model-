@@ -1828,3 +1828,26 @@ dialog.atlas-gdp-dialog { width: min(820px, calc(100vw - 28px)); }
 }
 .fleet-settings { margin: 0 clamp(12px, 2.7vw, 23px) 12px; font-size: .84rem; }
 .fleet-settings label { display: block; margin-top: 8px; }
+
+.opening-guide .guide-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.opening-guide.tutorial-lessons {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(32rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(16px, 4vw, 28px);
+  font-size: 1rem;
+}
+.tutorial-lessons::before { content: none; }
+.tutorial-lessons::backdrop { background: #131810a6; }
+.tutorial-lessons header,
+.tutorial-lessons footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.tutorial-lessons header { color: #e2c781; font-size: .875rem; }
+.tutorial-lessons h2 { margin: .45em 0; color: inherit; font-family: Georgia, serif; }
+.tutorial-lessons p { margin-bottom: 1rem; line-height: 1.5; }
+.tutorial-lessons button { min-height: 40px; }
+.tutorial-lessons button:disabled { opacity: .5; }
+.tutorial-lessons [data-tutorial-practice] { margin-top: .6rem; }
+.tutorial-lessons [hidden] { display: none; }

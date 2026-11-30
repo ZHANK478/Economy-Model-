@@ -54,7 +54,7 @@ export function mountSaveMenu({saves, onSave, onLoad, onImport, onExport, onErro
       render();
       dialog.querySelector(`[data-save-action="${confirming === null ? 'confirm' : 'delete'}"][data-save-index="${focusIndex}"]`)?.focus();
     }
-    if (saveAction === 'load' && entry) void run(async () => { await onLoad(await saves.load(entry.key)); dialog.close(); },'load');
+    if (saveAction === 'load' && entry) void run(async () => { await onLoad(()=>saves.load(entry.key)); dialog.close(); },'load');
     if (saveAction === 'delete' && entry && confirming === index) void run(async () => {
       await saves.remove(entry.key);
       entries = await saves.list();
