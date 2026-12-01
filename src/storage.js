@@ -24,11 +24,11 @@ export function createBrowserStorage({localStorage=browserStorage('localStorage'
     return database;
   };
   const storage={
-    async get(key){
+    async get(key,choose){
       const db=await open();
       if(db)try{
         const value=await new Promise((resolve,reject)=>{const request=db.transaction('saves','readonly').objectStore('saves').get(key);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
-        if(value!==undefined&&value!==null)return value;
+        if(value!==undefined&&value!==null)return choose ? choose(value,readLocal(key)) : value;
       }catch{/* An existing local copy can still be recovered. */}
       return readLocal(key);
     },

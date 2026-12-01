@@ -35,3 +35,46 @@ test('named saves survive reopening and delete independently of the autosave and
   await assert.rejects(reopened.load(first.key), /Сохранение не найдено/);
   assert.equal(await storage.get('economy-model-v5'), 'existing autosave');
 });
+
+test('a long autosave fits a quota that rejects the old format and reloads without lost history', async () => {
+  const records = new Map();
+  let quota = Infinity;
+  const disk = {
+    get length() {return records.size;},
+    key: index => [...records.keys()][index],
+    getItem: key => records.get(key) ?? null,
+    setItem(key,value) {
+      if(Buffer.byteLength(value)>quota)throw new DOMException('Storage limit','QuotaExceededError');
+      records.set(key,value);
+    },
+    removeItem: key => records.delete(key),
+  };
+  const open = () => campaignSaves(createBrowserStorage({localStorage:disk,indexedDB:null}),{now:()=>2});
+  const state = {month:6, journal:[{month:6}], policy:{incomeTax:20}};
+  const key = 'whips-campaign-auto:campaign';
+  const snapshot = () => autosaveSnapshot(state,state.policy,{version:1},'5.0.0',undefined,'campaign');
+  disk.setItem(key,JSON.stringify({time:1,name:'Campaign',date:'07.2000',snapshot:snapshot()}));
+  assert.deepEqual((await open().load(key)).state,state);
+
+  state.month=120;
+  state.journal=Array.from({length:120},(_,month)=>({month,summary:'Journal entry '.repeat(120)}));
+  quota=16_384;
+  assert.throws(()=>disk.setItem(key,JSON.stringify({time:2,snapshot:snapshot()})),{name:'QuotaExceededError'});
+  await open().saveAutomatic('campaign','Campaign','01.2010',snapshot());
+  const reopened=open();
+  assert.deepEqual(await reopened.list(),[{key,time:2,name:'Campaign',date:'01.2010',automatic:true}]);
+  assert.deepEqual((await reopened.load(key)).state,state);
+
+  const previous=records.get(key);
+  quota=1;
+  await assert.rejects(reopened.saveAutomatic('campaign','Campaign','07.2010',snapshot()),{name:'QuotaExceededError'});
+  assert.equal(records.get(key),previous);
+});
+
+test('a newer fallback autosave takes priority over an older IndexedDB copy', async()=>{
+  const snapshot=month=>autosaveSnapshot({month,journal:[]},{},{},'5.0.0');
+  const primary={time:1,snapshot:snapshot(6)};
+  const fallback=JSON.stringify({time:2,snapshot:snapshot(12)});
+  const storage={get:async(key,choose)=>choose(primary,fallback)};
+  assert.equal((await campaignSaves(storage).load('whips-campaign-auto:campaign')).state.month,12);
+});

@@ -5,7 +5,7 @@ const service = {
   url: 'https://xrttculzgunlvzrlpffi.supabase.co/functions/v1/mandatewright-analytics',
   key: 'sb_publishable_1KYjjoRDhO7d4TfwVzQCQA_JMhnn6HF'
 };
-export const PLAYTEST_BUILD = '0.4.4.2';
+export const PLAYTEST_BUILD = '0.4.4.3';
 const optOutKey = 'mandatewright.stats.off';
 const retentionConsentKey = 'mandatewright.stats.consent';
 const funnelKey = 'mandatewright.stats.campaigns';
