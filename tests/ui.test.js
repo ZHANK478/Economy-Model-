@@ -1,6 +1,8 @@
 // Template and delegated-handler checks; not real-browser layout verification.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {campaignSaves} from '../src/campaign-saves.js';
+import {createBrowserStorage} from '../src/storage.js';
 class Element {
  constructor(){this.innerHTML='';this.textContent='';this.listeners={};this.value='';this.dataset={};this.disabled=false;this.classList={add(){},remove(){},contains(){return false;}};}
  hasAttribute(name){
@@ -163,7 +165,8 @@ test('decision navigation, result modals and separate interface exports preserve
  await click({worldDecisionClose:'decision:iraq'});
 
  const autoKeys=()=>[...saved.keys()].filter(key=>key.startsWith('whips-campaign-auto:'));
- const readAuto=key=>JSON.parse(saved.get(key)).snapshot.month;
+ const browserSaves=campaignSaves(createBrowserStorage({localStorage:globalThis.localStorage,indexedDB:null}));
+ const readAuto=async key=>(await browserSaves.load(key)).state.month;
  const playTo=async month=>{
    for(let tries=0;tries<30;tries++){
      const current=(await game()).month;
@@ -179,16 +182,16 @@ test('decision navigation, result modals and separate interface exports preserve
  assert.equal(autoKeys().length,0);
  await playTo(6);
  const [firstAuto]=autoKeys();
- assert.equal(readAuto(firstAuto),6);
+ assert.equal(await readAuto(firstAuto),6);
  await playTo(12);
  assert.deepEqual(autoKeys(),[firstAuto]);
- assert.equal(readAuto(firstAuto),12);
+ assert.equal(await readAuto(firstAuto),12);
  node('import-file').files=[new Blob([exportSimulation(beforeNews)])];
  await node('import-file').listeners.change({target:node('import-file')});
  assert.deepEqual(autoKeys(),[firstAuto]);
  await playTo(12);
  assert.equal(autoKeys().length,2);
- assert.equal(readAuto(firstAuto),12);
+ assert.equal(await readAuto(firstAuto),12);
  assert.equal(saved.get('economy-model-v3'),legacy);
  node('main-menu').hidden=true;
  node('import-file').files=[new Blob([exportSimulation(createSimulation(options))])];
