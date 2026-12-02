@@ -332,6 +332,13 @@ export function sovereignPremium(s,risk){
  const service=Math.max(0,risk.serviceRevenueRatio);
  const reserves=Math.max(.25,s.metrics.reserveMonths??5);
  const external=(s.metrics.foreignDebtRatio??15)/100;
+ if(s.economy?.revision>=29){
+  const couponBurden=(s.lastReport.fiscal?.interest??0)/Math.max(s.metrics.taxRevenue??0,s.metrics.nominalGDPAnnual*.15/12,1);
+  const rolloverBurden=Math.max(0,service-couponBurden);
+  return .004+.009*debtRatio**2+.04*Math.max(0,couponBurden-.20)**2
+    +.006*Math.max(0,rolloverBurden-.40)**2+.012*external/reserves
+    +.012*(1-s.institutions.confidence)+(s.government.defaultActive?.04:0);
+ }
  return .005+.015*debtRatio**2+.04*Math.max(0,service-.25)**2+.015*external/reserves+.015*(1-s.institutions.confidence)+(s.government.defaultActive?.04:0);
 }
 export function distributionConsumptionFactor(s,index){

@@ -24,7 +24,7 @@ export function scenarioOptions(id='uk-2000',{party='socialDemocrat',nameSeed=20
  // CPI observation is not the historical RPIX target. This is an approximate
  // CPI-based rule, explicitly documented, not a reconstruction of the MPC.
  const children=o['SP.POP.0014.TO.ZS']/100,elderly=o['SP.POP.65UP.TO.ZS']/100;
- return {...base,economicRevision:28,initialPopulation:o['SP.POP.TOTL']/1e6,initialGDPPerCapita:o['NY.GDP.PCAP.CD'],initialAccounts:accounts,economicStructure:structure,
+ return {...base,economicRevision:29,initialPopulation:o['SP.POP.TOTL']/1e6,initialGDPPerCapita:o['NY.GDP.PCAP.CD'],initialAccounts:accounts,economicStructure:structure,
  initialMacro:{version:1,referenceYear:2000,inflationAnnual:o['FP.CPI.TOTL.ZG']/100,unemployment:o['SL.UEM.TOTL.ZS']/100,realGrowthAnnual:o['NY.GDP.MKTP.KD.ZG']/100,lendingRateAnnual:o['FR.INR.LEND']/100,depositRateAnnual:.035},
  policy,parameters:{...base.parameters,initialFertility:o['SP.DYN.TFRT.IN'],initialChildShare:children+(1-children-elderly)*3/50,initialElderlyShare:elderly},
  politicalOptions:{...base.politicalOptions,nameSeed,constitution:{...base.politicalOptions.constitution,seats:659,electoralSystem:'plurality',parliamentTerm:60,parliamentOffset:60,confidence:'ordinary',independentCB:true,territorialProperty:'local',territorialBorrowing:'local'}},

@@ -132,7 +132,13 @@ function riskAssets(s) {
 }
 function bankCapital(s) {return s.bank.equity/Math.max(1,riskAssets(s));}
 function bankLeverage(s) {return s.bank.equity/Math.max(1,bankAssets(s)+Math.max(0,-s.bank.foreignAssetsUSD)*s.exchangeRate);}
-function bankLiquidityCoverage(s) {return (s.bank.reserves+.8*Math.max(0,s.bank.foreignAssetsUSD)*s.exchangeRate+.8*domesticDebt(s))/Math.max(1,deposits(s)*s.parameters.liquidityOutflowRate);}
+function bankLiquidityCoverage(s) {
+  const eligibleBonds=s.economy?.revision>=29
+    ?sum(s.government.domesticBonds.filter(bond=>!bond.inDefault).map(bankBondPrincipal))
+    :domesticDebt(s);
+  return (s.bank.reserves+.8*Math.max(0,s.bank.foreignAssetsUSD)*s.exchangeRate+.8*eligibleBonds)
+    /Math.max(1,deposits(s)*s.parameters.liquidityOutflowRate);
+}
 function settleLiquidity(s,flow) {
   const b=s.bank,desired=s.policy.reserveRequirement/100*Math.max(0,deposits(s));
   // CB acquires foreign currency in exchange for domestic reserve balances.
@@ -231,7 +237,7 @@ export function withdrawTreasuryFund(s,neededLC,flow){
   if(usd>0){g.fundUSD-=usd;foreignPayment(s,g,usd);flow.fundWithdrawal=(flow.fundWithdrawal??0)+usd*s.exchangeRate;if(s.economy?.revision>=23)flow.treasuryFundFXUSD=(flow.treasuryFundFXUSD??0)+usd;}
   return usd;
 }
-function fundGovernment(s,needed,flow) {
+function fundGovernment(s,needed,flow,maturities=0) {
   // Revision 23: the existing fund is a liquid Treasury-owned FX asset, unlike
   // central-bank reserves. Liquidate only the cash shortfall before issuing debt.
   if(s.economy?.revision>=23)withdrawTreasuryFund(s,needed,flow);
@@ -241,7 +247,12 @@ function fundGovernment(s,needed,flow) {
   const gdpAnnual=Math.max(s.metrics.nominalGDPAnnual,100);
   const debt=domesticDebt(s)+externalDebtUSD(s)*s.exchangeRate;
   const capacity=Math.max(0,s.parameters.maximumPublicDebtRatio*gdpAnnual-debt);
-  const amount=Math.min(shortage,capacity);
+  const revised=s.economy?.revision>=29;
+  const open=!s.government.defaultActive&&s.month>=s.government.excludedUntil&&!flow.marketClosed;
+  // Replacement principal does not add to the end-of-month stock of debt.
+  // Only the debt-service funding call provides maturing principal.
+  const refinancing=revised&&open?Math.min(shortage,maturities):0;
+  const amount=Math.min(shortage,capacity+refinancing)*(revised?Number(open):1);
   const access=clamp(s.institutions.confidence*(1-Math.max(0,debt/gdpAnnual-1)*.8),0,1)
     *(s.government.defaultActive||s.month<s.government.excludedUntil||flow.marketClosed?0:1);
   let foreign=amount*s.policy.foreignBorrowingShare/100*access;
@@ -251,12 +262,22 @@ function fundGovernment(s,needed,flow) {
     foreign=Math.min(foreign,pool*s.exchangeRate,debtHeadroom*s.exchangeRate);
   }
   const bondWeight=s.economy&&s.government.defaultActive?1:.2;
-  const bankHeadroom=Math.max(0,(s.bank.equity/(s.policy.bankCapitalRequirement/100)-riskAssets(s))/bondWeight);
-  const domestic=Math.min(amount-foreign,bankHeadroom,Math.max(0,gdpAnnual*.12))*((s.economy?.revision??0)>=21?access:1);
+  const bankRedemption=revised&&refinancing>0
+    ?sum(s.government.domesticBonds.filter(bond=>bond.maturity<=s.month).map(bankBondPrincipal))
+    :0;
+  const bankHeadroom=Math.max(0,(s.bank.equity/(s.policy.bankCapitalRequirement/100)-riskAssets(s))/bondWeight+Math.min(bankRedemption,refinancing));
+  const bankLimit=Math.min(bankHeadroom,Math.max(0,gdpAnnual*.12));
+  // Price risk in the coupon. The remaining quantity discount reflects
+  // severe sovereign stress, and does not contract matched rollovers twice.
+  const marketDemand=revised?clamp(1-Math.max(0,flow.sovereignSpread-.06)*3,0,1):access;
+  const replacementDemand=Math.min(Math.max(0,refinancing-foreign),bankLimit);
+  const domestic=revised
+    ?Math.min(amount-foreign,replacementDemand+Math.max(0,bankLimit-replacementDemand)*marketDemand)
+    :Math.min(amount-foreign,bankLimit)*((s.economy?.revision??0)>=21?access:1);
   issueExternal(s,foreign,flow); issueDomestic(s,domestic,flow);
   const nonbank=subscribeHouseholds(s,Math.max(0,amount-foreign-domestic),flow);
   flow.unfunded+=shortage-foreign-domestic-nonbank;
-  (flow.financingRequests??=[]).push({needed,cashBefore,shortage,debt,gdpAnnual,debtCeilingHeadroom:capacity,marketAccess:access,bankHeadroom,bondWeight,domesticIssued:domestic,nonbankIssued:nonbank,foreignIssuedLC:foreign,unfunded:shortage-foreign-domestic-nonbank});
+  (flow.financingRequests??=[]).push({needed,cashBefore,shortage,debt,gdpAnnual,debtCeilingHeadroom:capacity,...(revised?{refinancing,netIssuanceRoom:capacity,domesticMarketDemand:marketDemand}:{}),marketAccess:access,bankHeadroom,bondWeight,domesticIssued:domestic,nonbankIssued:nonbank,foreignIssuedLC:foreign,unfunded:shortage-foreign-domestic-nonbank});
 }
 
 export function sanitizePolicy(policy) {
@@ -674,6 +695,7 @@ function advanceMonthCandidate(state,policy=state.policy,{preserveEconomicRevisi
   if(s.economy?.revision===24&&s.scenario?.id==='uk-2000'&&!preserveEconomicRevision)s.economy.revision=25;
   if(s.economy?.revision===25&&s.scenario?.id==='uk-2000'&&!preserveEconomicRevision)s.economy.revision=26;
   if(s.economy?.revision===27&&s.scenario?.id==='uk-2000'&&!preserveEconomicRevision)s.economy.revision=28;
+  else if(s.economy?.revision===28&&s.scenario?.id==='uk-2000'&&!preserveEconomicRevision)s.economy.revision=29;
   if(s.economy?.revision===26&&s.scenario?.id==='uk-2000'&&!preserveEconomicRevision)s.economy.revision=27;
   initializeHouseholdStructure(s);initializeLaborDistribution(s);
   if(s.politics.enabled&&!reputationActive(s)&&!preserveEconomicRevision)initializePolicyReputation(s);
@@ -711,6 +733,12 @@ function advanceMonthCandidate(state,policy=state.policy,{preserveEconomicRevisi
   const physicalCapacity=zeros();
   if(s.economy)advanceWorldEconomy(s,w);
   const gov=s.government,b=s.bank;
+  const externalFundingStress=s.economy?.revision>=29?clamp(1-historicalWorldFactors(s).capital,0,1):0;
+  if(s.economy?.revision>=29){
+    const arrearsStress=Math.min(.35,Math.max(0,s.bank.foreignArrearsUSD??0)*s.exchangeRate/Math.max(1,privateLoans(s)));
+    const target=clamp(externalFundingStress+arrearsStress,0,1);
+    s.bank.fundingStress=(prev.bank.fundingStress??0)+.35*(target-(prev.bank.fundingStress??0));
+  }
   advanceMonetary(s,prev,w,events);
   const effectiveRate=s.monetary.effectiveRate;
   const flow={tax:0,vat:0,tariff:0,incomeTax:0,corporateTax:0,royalty:0,
@@ -843,7 +871,7 @@ function advanceMonthCandidate(state,policy=state.policy,{preserveEconomicRevisi
     return Math.max(0,Math.min(physical,s.economy?physical:labor,importedComponents)*weather);
   });
   const loanTarget=Math.max(0,effectiveRate/100+.025+.15*b.npl+.035*(1-s.institutions.confidence)
-    +k.contractRiskSensitivity*(.65-s.institutions.contractReliability)+((s.economy?.revision??0)>=22?(s.rentSeeking?.referenceRiskPremium??0):k.politicalRiskSensitivity*s.politics.corruption)+regimeInvestmentPremium(s));
+    + (s.economy?.revision>=29?.055*(s.bank.fundingStress??0):0)+k.contractRiskSensitivity*(.65-s.institutions.contractReliability)+((s.economy?.revision??0)>=22?(s.rentSeeking?.referenceRiskPremium??0):k.politicalRiskSensitivity*s.politics.corruption)+regimeInvestmentPremium(s));
   b.lendingRate+=k.ratePassThrough*(loanTarget-b.lendingRate);
   settleLiquidity(s,flow);
   const loanYield=privateLoans(s)*b.lendingRate*(1-b.npl);
@@ -859,7 +887,8 @@ function advanceMonthCandidate(state,policy=state.policy,{preserveEconomicRevisi
   const capitalFactor=foundationActive(s)?Math.min(institutionalCreditFactor(s,riskAssets(s)),clamp(bankLeverage(s)/k.minimumLeverageRatio,0,1.3)):clamp(Math.min(bankCapital(s)/(p.bankCapitalRequirement/100),bankLeverage(s)/k.minimumLeverageRatio),0,1.3);
   const liquidityFactor=clamp(b.reserves/Math.max(1,deposits(s)*p.reserveRequirement/100),0,1);
   b.creditSupply=clamp(capitalFactor*Math.min(liquidityFactor,bankLiquidityCoverage(s))*(1-b.npl*2),0,1);
-  trace.creditGate={capitalRatio:bankCapital(s),capitalRequirement:p.bankCapitalRequirement/100,leverage:bankLeverage(s),minimumLeverage:k.minimumLeverageRatio,capitalFactor,liquidityFactor,liquidityCoverage:bankLiquidityCoverage(s),npl:b.npl,creditSupply:b.creditSupply,equity:b.equity,reserves:b.reserves};
+  if(s.economy?.revision>=29)b.creditSupply*=1-.65*(b.fundingStress??0);
+  trace.creditGate={capitalRatio:bankCapital(s),capitalRequirement:p.bankCapitalRequirement/100,leverage:bankLeverage(s),minimumLeverage:k.minimumLeverageRatio,capitalFactor,liquidityFactor,liquidityCoverage:bankLiquidityCoverage(s),npl:b.npl,...(s.economy?.revision>=29?{fundingStress:b.fundingStress}:{}),creditSupply:b.creditSupply,equity:b.equity,reserves:b.reserves};
   let creditCreated=flow.networkAcquisitionCredit??0,creditLosses=0;
   // Deposit remuneration and debt service, before new credit is extended.
   for(const a of borrowers(s)) {
@@ -938,7 +967,7 @@ function advanceMonthCandidate(state,policy=state.policy,{preserveEconomicRevisi
   const localPurchases=[...territoryOrders.filter(row=>!['localBudget','businessSupport'].includes(row.programme)),...takeover];
   const recurringBudget=sum(territoryOrders.filter(row=>row.recurring).map(row=>row.amount))+sum(generalGrants.map(row=>row.amount));
   const takeoverBudget=sum(takeover.map(row=>row.amount));
-  fundGovernment(s,(territorialPlan?.central??requestedPurchases)+takeoverBudget+recurringBudget+plannedDiplomacyContributions(s)+plannedMilitaryWages+requestedTransfers+requestedSocial+requestedFamily+requestedSupport+coupons+maturities,flow);
+  fundGovernment(s,(territorialPlan?.central??requestedPurchases)+takeoverBudget+recurringBudget+plannedDiplomacyContributions(s)+plannedMilitaryWages+requestedTransfers+requestedSocial+requestedFamily+requestedSupport+coupons+maturities,flow,maturities);
   const fullDomestic=gov.domesticBonds;if(foundationActive(s))gov.domesticBonds=fullDomestic.filter(b=>b.issuedMonth!==s.month);
   const couponShares=domesticCouponShares(s);gov.domesticBonds=fullDomestic;
   const domesticCoupons=couponShares.total;
@@ -1250,8 +1279,13 @@ function advanceMonthCandidate(state,policy=state.policy,{preserveEconomicRevisi
     const salesSignal=supply?supplySalesSignal({orders:requestedProduction[i],production:production[i],
       physicalCapacity:physicalCapacity[i],normalUtilization:s.economy.parameters.normalUtilization,
       temporarySupply:temporarySupply&&!fxRationed}):s.economy?.revision>=4?production[i]:requestedProduction[i];
+    // Delivered output understates demand when services were capacity-bound.
+    // Use bounded unmet orders, including when the prior staffing was too low.
+    const demandObservation=s.economy?.revision>=29&&i===4&&!fxRationed&&requestedProduction[i]>production[i]
+      ?Math.max(salesSignal,Math.min(requestedProduction[i],Math.max(production[i],physicalCapacity[i])*1.10))
+      :salesSignal;
     demandSignals[i]=salesSignal;
-    f.salesExpected+=.25*(salesSignal-f.salesExpected);
+    f.salesExpected+=.25*(demandObservation-f.salesExpected);
   });
   flow.infrastructureFees=sum(servicePlans.map(p=>p.fee))*alpha*servicePrice;
   s.firms.forEach((f,i)=>{f.maintenanceInputs=production[i]*(matrix[3][i]*s.firms[3].price+matrix[2][i]*s.firms[2].price)*.35;});
@@ -1691,6 +1725,7 @@ export function importSimulationData(data) {
   if(data.format!=='economy-model') throw new Error('Несовместимый формат сохранения');
   if(data.version!==VERSION||data.state?.version!==VERSION) throw new Error('Несовместимая версия: прошлые эксперименты нельзя продолжить по новым уравнениям 5.0. Старый файл сохраняется для анализа.');
   const s=data.state;
+  if(s.bank?.fundingStress!==undefined&&(!Number.isFinite(s.bank.fundingStress)||s.bank.fundingStress<0||s.bank.fundingStress>1))throw new Error('Повреждён показатель стресса фондирования банка');
   if(s.bank?.foreignArrearsUSD!==undefined&&(!Number.isFinite(s.bank.foreignArrearsUSD)||s.bank.foreignArrearsUSD<0))throw new Error('Повреждена внешняя просрочка банка');
   if(!Number.isInteger(s.month)||s.month<0||s.month>12000||!Array.isArray(s.firms)||s.firms.length!==5||!Array.isArray(s.households)||s.households.length!==10||!Array.isArray(s.history)||s.history.length<13||!Array.isArray(s.journal)||s.journal.length!==s.month||!s.provenance||!Array.isArray(s.pendingActions)) throw new Error('Повреждённое состояние или журнал');
   const check=v=>{

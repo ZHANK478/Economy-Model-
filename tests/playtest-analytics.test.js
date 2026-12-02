@@ -70,7 +70,7 @@ test('fresh installs send default counters without storing analytics history',()
   advance(86_400_000);
   analytics.interact();
   analytics.tick();
-  assert.equal(sent[0].build,'0.4.4.4');
+  assert.equal(sent[0].build,'0.4.5');
   assert.equal(sent[0].counters['load.samples'],1);
   assert.equal(sent[1].counters['funnel.begin'],1);
   assert.equal(sent[2].counters.newGame,1);

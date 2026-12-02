@@ -4443,7 +4443,7 @@ export default [
   ["ранняя версия", "Early version"],
   ["ранняя версия · 0.3.0", "Early build · 0.3.0"],
   ["ранняя версия · 0.4.4", "Early build · 0.4.4"],
-  ["ранняя версия · 0.4.4.4", "Early build · 0.4.4.4"],
+  ["ранняя версия · 0.4.5", "Early build · 0.4.5"],
   ["Требуется минимум [[0]] голосов из [[1]] (≈[[2]]%).", "At least [[0]] of [[1]] votes required (≈[[2]]%)."],
   ["распоряжение территориальными расходами", "Disposition of territorial expenditures"],
   ["распределение заказов не сошлось", "Order distribution did not converge"],

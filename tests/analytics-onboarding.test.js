@@ -42,7 +42,7 @@ test('coalition, first reform and map counters share existing analytics batches'
   analytics.tick();
   assert.equal(sent.length,1);
   const {build,counters}=sent[0];
-  assert.equal(build,'0.4.4.4');
+  assert.equal(build,'0.4.5');
   assert.equal(counters['onboarding.coalition.opened'],1);
   assert.equal(counters['onboarding.coalition.offerAttempt'],1);
   assert.equal(counters['onboarding.coalition.agreed'],1);

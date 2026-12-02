@@ -74,7 +74,22 @@ export function structuralLaborDemand(s,f){
  if(f.id==='industry'&&industryCompanies(s).length&&!industryCompanies(s).some(c=>c.active))return 0;
  const k=s.economy.parameters,a=k.capitalShare;
  const scale=f.technology*f.productivity*Math.pow(Math.max(f.capital,1e-9),a)*networkFactor(s)*f.managementEfficiency;
- if(s.economy.revision>=21){const outputPerUnit=sectorCapacity(s,f,1);return Math.pow(Math.max(0,f.salesExpected)/Math.max(outputPerUnit*k.normalUtilization,1e-9),1/(1-a));}
+ if(s.economy.revision>=21){
+  const target=Math.max(0,f.salesExpected);
+  const outputPerUnit=sectorCapacity(s,f,1)*k.normalUtilization;
+  const estimate=Math.pow(target/Math.max(outputPerUnit,1e-9),1/(1-a));
+  if(s.economy.revision<29||f.id!=='services'||!target||outputPerUnit<=0)return estimate;
+  // Services aggregate branches with different labor elasticities.
+  const output=workers=>sectorCapacity(s,f,workers)*k.normalUtilization;
+  let low=0,high=Math.max(1,s.population,f.workers,estimate);
+  while(output(high)<target&&high<1e6)high*=2;
+  for(let j=0;j<26;j++){
+   const mid=(low+high)/2;
+   if(output(mid)<target)low=mid;
+   else high=mid;
+  }
+  return (low+high)/2;
+ }
  const effective=Math.pow(Math.max(0,f.salesExpected)/Math.max(scale*k.normalUtilization,1e-9),1/(1-a));
  return effective/Math.max(humanCapital(s.education.meanYears)*(foundationActive(s)&&s.foundation?effectiveHours(s):s.policy.normalWorkweek/40)*(1-f.labor.strikeShare),.01);
 }
@@ -91,7 +106,7 @@ export function validateOpenParameters(p){
 }
 export function initializeOpenEconomy(s,structure,overrides={},revision=5){
  const c=validateStructure(structure);
- if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].includes(revision))throw new Error('Неизвестная ревизия механизмов');
+ if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29].includes(revision))throw new Error('Неизвестная ревизия механизмов');
  s.economy={version:1,revision,parameters:validateOpenParameters({...OPEN_PARAMETERS,...overrides}),initial:structuredClone(c),
   regions:WORLD_REGIONS.map(r=>({...r,imports:[...r.imports],capital:r.gdp*r.capitalOutput,initialCapital:r.gdp*r.capitalOutput,initialGDP:r.gdp,initialPopulation:r.population,technology:1})),
   frontier:[...FRONTIER],tradeWeights:[],initialTradeCost:c.tradeCost,
@@ -396,11 +411,11 @@ export function validateOpenEconomy(s){
   for(const b of s.government.domesticBonds)if(b.householdHoldings&&(!Array.isArray(b.householdHoldings)||b.householdHoldings.length!==10||b.householdHoldings.some(v=>!finite(v))||sum(b.householdHoldings)>b.principal+1e-6))throw new Error('Нарушен учёт держателей облигаций');
  }
  validateStructure(e.initial);validateStructure(s.provenance.economicStructure);
- if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].includes(s.provenance.initialEconomicRevision??1)||(e.revision??1)<(s.provenance.initialEconomicRevision??1))throw new Error('Повреждена ревизия механизмов');
- if(e.version!==1||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].includes(e.revision??1))throw new Error('Неизвестная структурная модель');
+ if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29].includes(s.provenance.initialEconomicRevision??1)||(e.revision??1)<(s.provenance.initialEconomicRevision??1))throw new Error('Повреждена ревизия механизмов');
+ if(e.version!==1||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29].includes(e.revision??1))throw new Error('Неизвестная структурная модель');
  validateOpenParameters(e.parameters);validateOpenParameters(s.provenance.initialEconomicParameters);
  let historicalRevision=s.provenance.initialEconomicRevision??1;
- for(const entry of s.journal??[]){const revision=entry.economicRevision??historicalRevision;if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].includes(revision)||revision<historicalRevision)throw new Error('Повреждена история ревизий');historicalRevision=revision;}
+ for(const entry of s.journal??[]){const revision=entry.economicRevision??historicalRevision;if(![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29].includes(revision)||revision<historicalRevision)throw new Error('Повреждена история ревизий');historicalRevision=revision;}
  if((e.revision??1)<historicalRevision)throw new Error('Состояние не соответствует истории ревизий');
  const regionSchema=partnerMarketsActive(s)&&e.regions?.[0]?.id==='eu'?UK_MARKETS:WORLD_REGIONS;
  if(detailedWorldActive(s)){
