@@ -196,7 +196,7 @@ test('balance tallies appearances once and keeps election losses and coalition e
   next.politics.bills=[{id:1,status:'passed',decidedMonth:3,patch:{incomeTax:18},finalVote:{passed:true}}];
   observer.update(next);
   observer.update(next);
-  assert.deepEqual(counts,{'balance.campaignMonths':3,'balance.defaults':1,'balance.coalitionBreakups':1,
+  assert.deepEqual(counts,{'balance.campaignMonths':3,'balance.defaults':1,'balance.coalitionBreakups':1,'onboarding.month2':1,
     'reform.proposed.incomeTax':1,'reform.passed.incomeTax':1});
   assert.deepEqual(stages,['month1','month3','vote']);
   next.month=7;
