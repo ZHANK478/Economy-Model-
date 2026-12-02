@@ -151,7 +151,7 @@ function positionPin(button, position, size) {
 }
 
 /** Keep camera state across the game's HUD renders, scoped to this map mode. */
-export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=null,focusForeign=null,focusRegion=null,activeRegion=null,onRegion=null,onReady=null}={}) {
+export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=null,focusForeign=null,focusRegion=null,activeRegion=null,onRegion=null,onReady=null,onError=null}={}) {
   const mode = viewport.dataset.deskAtlas;
   const atlas = DESK_ATLASES[mode];
   if (!atlas) return () => {};
@@ -279,6 +279,7 @@ export function mountDeskAtlas(viewport, cameras, {decorative=false,focusCity=nu
     if (signal.aborted) return;
     console.error(error);
     status.textContent = 'Не удалось загрузить карту';
+    onError?.();
   });
 
   if (decorative) return () => {

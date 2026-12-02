@@ -1,9 +1,11 @@
+import {createOnboardingObservation} from './analytics-onboarding.js';
 import {POLICY_FIELDS,POLICY_CHECKS,POLICY_CHOICES} from './config.js';
 const reforms = new Set([...POLICY_FIELDS,...POLICY_CHECKS,...POLICY_CHOICES].map(([key])=>key));
 const approved = new Set(['passed','enacted']);
 
 export function createGameplayObservation(analytics){
   let previous;
+  const onboarding=createOnboardingObservation(analytics);
   function capture(state){
     const p = state.politics;
     const q = p.parliamentary;
@@ -12,14 +14,15 @@ export function createGameplayObservation(analytics){
       cabinetCount:q?.history.length ?? 0, currentCabinet:q?.history.at(-1), phase:q?.phase,
       partners:p.coalition?.length ?? 0, elections:[...(p.elections ?? [])],
       bills:new Map((p.bills ?? []).filter(b=>!b.cabinetAgreement).map(b=>[b.id,{
-        status:b.status, voted:Boolean(b.finalVote || b.votes?.some(v=>v.passed!==undefined)),
+        status:b.status, sponsor:b.sponsor, voted:Boolean(b.finalVote || b.votes?.some(v=>v.passed!==undefined)),
         considered:Boolean(b.decidedMonth!==undefined || b.finalVote || !b.monthlyInitiative),
         patch:b.patch
       }]))
     };
   }
   return {
-    reset(state){ previous = state && capture(state); },
+    onboarding,
+    reset(state,{keepOnboarding=false}={}){ previous = state && capture(state);if(!keepOnboarding)onboarding.reset(state); },
     update(state){
       if (!previous || !analytics.available) return;
       const next = capture(state), old = previous;
@@ -27,6 +30,7 @@ export function createGameplayObservation(analytics){
       if(!analytics.enabled)return;
       const count = analytics.count;
       if (next.month > old.month) count('balance.campaignMonths',next.month-old.month);
+      onboarding.advance(old.month,next.month);
       if (next.defaults > old.defaults) count('balance.defaults',next.defaults-old.defaults);
       for (const month of [1,3,12]) if (old.month < month && next.month >= month) analytics.stage('month'+month);
       const latestElection = old.elections.at(-1)?.id ?? 0;
@@ -53,11 +57,18 @@ export function createGameplayObservation(analytics){
         const before = old.bills.get(id);
         if (bill.voted && !before?.voted) analytics.stage('vote');
         if (bill.status===before?.status && bill.considered===before?.considered) continue;
+        const patch=Object.fromEntries(Object.entries(bill.patch ?? {}).filter(([key])=>reforms.has(key)));
+        const playerReform=bill.sponsor===next.own;
+        if(playerReform){
+          if(bill.considered && !before?.considered)onboarding.proposal(patch);
+          if(approved.has(bill.status) && !approved.has(before?.status))onboarding.enacted(patch,next.month);
+        }
         if (bill.status==='rejected' && bill.voted) {
           const row = state.politics.bills.find(b=>b.id===id);
           const ballot = row?.finalVote ?? row?.articles?.find(a=>a.vote && !a.vote.passed)?.vote;
           const reason = ballot && Number.isInteger(ballot.quorum) && ballot.yes+ballot.no<ballot.quorum?'quorum':'noMajority';
           count('failure.vote.'+reason);
+          if(playerReform && reason==='noMajority')onboarding.rejected(patch);
         } else if (bill.status==='blockedByCourt') count('failure.decision.court');
         for (const key of Object.keys(bill.patch ?? {}).filter(k=>reforms.has(k))) {
           if (bill.considered && !before?.considered) count('reform.proposed.'+key);

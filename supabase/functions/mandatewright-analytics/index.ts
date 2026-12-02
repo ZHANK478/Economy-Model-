@@ -15,6 +15,9 @@ const funnelStage = /^funnel\.(begin|party|launch|cabinet|vote|month1|month3|mon
 const issue = /^error\.(startup|menu|onboarding|decisions|budget|economy|country|politics|army|atlas|newspaper|saves|settings|notes|codex|other)\.(js|promise|asset|load|save|autosave|turn|campaign)\.(TypeError|ReferenceError|SyntaxError|RangeError|EvalError|URIError|AggregateError|load|quota|access|format|other)$/;
 const failure = /^failure\.(coalition|vote|decision)\.(majority|rivalMajority|premiership|incompatible|limit|requiredInitiative|authority|alreadyResolved|unavailable|invalid|other|noMajority|quorum|court)$/;
 const sectionVisit = /^section\.(startup|menu|onboarding|decisions|budget|economy|country|politics|army|atlas|newspaper|saves|settings|notes|codex|other)$/;
+const onboardingStep = /^onboarding\.(month2|coalition\.(opened|partner|offerAttempt|agreed|cabinetAttempt|formed)|reform\.(proposed|rejected|enacted)|afterRejection\.(coalition|retry|otherReform|calendar)|afterReform\.(newspaper|report|nextProposal|nextMonth))$/;
+const coalitionBlock = /^onboarding\.coalition\.(offer|cabinet)Blocked\.(rivalMajority|premiership|majority|incompatible|limit|requiredInitiative|authority|alreadyResolved|unavailable|invalid|other)$/;
+const mapAction = /^mapAction\.(open|switch|region|city)\.(attempt|error)$/;
 const requestsPerMinute = 600;
 let requestMinute = -1;
 let requestsThisMinute = 0;
@@ -45,7 +48,7 @@ function validCounter(key: string,value: unknown,cohort: boolean,legacy: boolean
   if(sectionVisit.test(key))return value===1;
   const reform=/^reform\.(proposed|passed)\.([a-zA-Z0-9]+)$/.exec(key);
   const limit=key==='load.ms'?600000:10000;
-  return value<=limit&&(extra.has(key)||issue.test(key)||failure.test(key)||Boolean(reform&&reformKeys.has(reform[2])));
+  return value<=limit&&(extra.has(key)||onboardingStep.test(key)||coalitionBlock.test(key)||mapAction.test(key)||issue.test(key)||failure.test(key)||Boolean(reform&&reformKeys.has(reform[2])));
 }
 
 Deno.serve(async request => {
